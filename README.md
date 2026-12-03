@@ -7,7 +7,7 @@ Examples, tutorials, and utilities for building on Tencent Cloud Agent Sandbox /
 - **Skills**: reference Agent Skill example for AGS; see [`skills/README.md`](./skills/README.md)
 - **Tutorials**: SDK and notebook-based onboarding
 - **Examples**: runnable browser, code, mobile, Go, and OSWorld demos
-- **Benchmarks**: [k6 stress scripts](./benchmarks/k6/README.md) and [Agent Cluster Pod startup tests](./benchmarks/agent-cluster/README.md)
+- **Benchmarks**: [k6 stress scripts](./benchmarks/k6/README.md)
 - **Utils**: debugging helpers and validated runtime source components such as envd
 
 ## Repository requirements
@@ -90,7 +90,6 @@ You can also enter an example directory directly and run its local `make setup` 
 | [`agent-registry-multi-agent`](./examples/agent-registry-multi-agent/README.md) | Node.js + A2A + MCP + DSH | Discover five governed agents through Agent Registry and run an observable multi-agent delivery loop |
 | [`agentcbs-volume`](./examples/agentcbs-volume/README.md) | Python + code interpreter image + AgentCBS VolumeTemplate | Start a sandbox with an AgentCBS disk mounted through a VolumeTemplate |
 | [`agentway-cookbook`](./examples/agentway-cookbook/README.md) | Kubernetes + Helm + Markdown | Deploy, operate, and observe AgentWay on Tencent AGS and TKE |
-| [`dsh-awv-pelican`](./examples/dsh-awv-pelican/README.md) | Kubernetes + AWV + DSH + TypeScript | Generate, browser-review and publish a pelican animation using sequential Agents sharing one AWV workspace |
 | `browser-agent` | Python + browser sandbox + LLM | Browser automation agent |
 | `custom-image-go-sdk` | Go | Custom-image / custom-tool startup |
 | `data-analysis` | Python + code sandbox | Multi-context data workflow |
@@ -111,6 +110,11 @@ You can also enter an example directory directly and run its local `make setup` 
 | `waa-ags` | Python + Windows sandbox + LLM | Run Windows Agent Arena on AGS via a small overlay |
 
 See [examples/README.md](./examples/README.md) for per-example details and a starter/advanced/heavy picker.
+
+## Moved to Agent Cluster Cookbook
+
+- [`dsh-awv-pelican`](https://github.com/TencentCloudAgentRuntime/agc-cookbook/tree/main/examples/dsh-awv-pelican) runs multiple DeepSeek Harness Agents in one AWV workspace.
+- [Agent Cluster Pod startup benchmark](https://github.com/TencentCloudAgentRuntime/agc-cookbook/tree/main/benchmarks/agent-cluster) measures Cube Pod startup latency and success rates.
 
 ## Skills overview
 
