@@ -16,6 +16,7 @@ This directory contains runnable AGS examples. Each example keeps its own README
 - [`agentcbs-volume`](./agentcbs-volume/README.md) — start a custom code-interpreter sandbox with an AgentCBS disk mounted through a VolumeTemplate
 - [`agentway-cookbook`](./agentway-cookbook/README.md) — deploy, operate, and observe AgentWay through scenario-oriented Tencent AGS and TKE guides
 - `browser-agent` — browser automation agent with an OpenAI-compatible LLM backend
+- `local-service-tunnel` — custom sandbox workload accessing a user-managed local or private service through a WebSocket tunnel
 - `data-analysis` — multi-context data workflow with multiple generated artifacts
 - [`deployment-cookbook`](./deployment-cookbook/README.md) — Deployment management with `agr`, from httpbin basics and a native MCP server to a persistent agent workspace
 - [`session-cookbook`](./session-cookbook/README.md) — cloud Session persistence and versioned DSH/pi replica-handoff references
@@ -52,6 +53,7 @@ Some heavier or externally overlaid examples are exceptions, but they should sti
 | [`agentcbs-volume`](./agentcbs-volume/README.md) | advanced | Python + code interpreter image + AgentCBS VolumeTemplate | `make run` | Requires Tencent Cloud API credentials and an image-pull RoleArn; no image build |
 | [`agentway-cookbook`](./agentway-cookbook/README.md) | advanced | Kubernetes + Helm + Markdown | `make run` | Scenario guides for AgentWay on Tencent AGS and TKE; detailed guides are in Chinese |
 | `browser-agent` | advanced | Python + browser sandbox + LLM | `make run` | Requires OpenAI-compatible LLM backend env vars |
+| `local-service-tunnel` | advanced | Go/Python + custom sandbox + image volume | `make run` | Keeps service credentials local and forwards sandbox workload traffic through a user-managed WebSocket tunnel |
 | `custom-image-go-sdk` | advanced | Go | `make run` | Requires custom tool/image setup in AGS account |
 | `data-analysis` | advanced | Python + code sandbox | `make run` | Generates multiple output files |
 | [`deployment-cookbook`](./deployment-cookbook/README.md) | advanced | agr CLI + Markdown + Python | Follow a scenario README | Covers deployment, scaling, lifecycle, affinity, a native MCP server, and a persistent agent workspace |
