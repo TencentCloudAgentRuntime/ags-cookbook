@@ -14,7 +14,10 @@ import pytest
 from harbor.environments.base import ExecResult, SandboxBuildFailedError
 from harbor.environments.factory import EnvironmentFactory
 from harbor.models.task.config import EnvironmentConfig
-from harbor.models.trial.config import EnvironmentConfig as TrialEnvironmentConfig
+from harbor.models.trial.config import (
+    EnvironmentConfig as TrialEnvironmentConfig,
+)
+from harbor.models.trial.config import ResourceMode
 from harbor.models.trial.paths import TrialPaths
 from tencentcloud.common.exception.tencent_cloud_sdk_exception import (
     TencentCloudSDKException,
@@ -143,6 +146,104 @@ def test_ags_factory_builds_cloud_sdk_request(monkeypatch, tmp_path):
     assert request.CustomConfiguration.Env[0].Value == "set"
 
 
+@pytest.mark.parametrize(
+    ("task_env", "extra_kwargs"),
+    [
+        (EnvironmentConfig(cpus=None, memory_mb=None, storage_mb=8192), {}),
+        (EnvironmentConfig(cpus=2, memory_mb=None, storage_mb=None), {}),
+        (EnvironmentConfig(cpus=None, memory_mb=2048, storage_mb=None), {}),
+        (
+            EnvironmentConfig(cpus=1, memory_mb=2048, storage_mb=8192),
+            {"cpu_enforcement_policy": ResourceMode.IGNORE},
+        ),
+        (
+            EnvironmentConfig(cpus=1, memory_mb=2048, storage_mb=8192),
+            {"memory_enforcement_policy": ResourceMode.IGNORE},
+        ),
+    ],
+)
+def test_partial_resources_omit_resources_and_warn(
+    monkeypatch, tmp_path, caplog, task_env, extra_kwargs
+):
+    for key, value in {
+        "TENCENTCLOUD_SECRET_ID": "test-id",
+        "TENCENTCLOUD_SECRET_KEY": "test-key",
+        "AGS_REGION": "ap-guangzhou",
+        "AGS_TOOL": "sdt-example",
+    }.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.delenv("AGS_REGISTRY_REPOSITORY", raising=False)
+    environment = EnvironmentFactory.create_environment_from_import_path(
+        "harbor_ags.environment:AGSEnvironment",
+        environment_dir=tmp_path / "environment",
+        environment_name="test",
+        session_id="test__partial_res",
+        trial_paths=TrialPaths(trial_dir=tmp_path),
+        task_env_config=task_env,
+        **extra_kwargs,
+    )
+    assert isinstance(environment, AGSEnvironment)
+    request = environment._start_request(None)
+    assert request.CustomConfiguration.Resources is None
+    assert "requires both CPU and Memory" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("task_env", "extra_kwargs"),
+    [
+        (
+            EnvironmentConfig(cpus=2, memory_mb=2048),
+            {
+                "cpu_enforcement_policy": ResourceMode.REQUEST,
+                "memory_enforcement_policy": ResourceMode.IGNORE,
+            },
+        ),
+        (
+            EnvironmentConfig(cpus=None, memory_mb=2048),
+            {"memory_enforcement_policy": ResourceMode.REQUEST},
+        ),
+    ],
+)
+def test_explicit_request_with_missing_pair_raises_value_error(
+    monkeypatch, tmp_path, task_env, extra_kwargs
+):
+    for key, value in {
+        "TENCENTCLOUD_SECRET_ID": "test-id",
+        "TENCENTCLOUD_SECRET_KEY": "test-key",
+        "AGS_REGION": "ap-guangzhou",
+        "AGS_TOOL": "sdt-example",
+    }.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.delenv("AGS_REGISTRY_REPOSITORY", raising=False)
+    with pytest.raises(ValueError, match="requires both cpus and memory_mb"):
+        EnvironmentFactory.create_environment_from_import_path(
+            "harbor_ags.environment:AGSEnvironment",
+            environment_dir=tmp_path / "environment",
+            environment_name="test",
+            session_id="test__explicit_res",
+            trial_paths=TrialPaths(trial_dir=tmp_path),
+            task_env_config=task_env,
+            **extra_kwargs,
+        )
+
+
+def test_init_raises_value_error_not_system_exit_on_missing_credentials(
+    monkeypatch, tmp_path
+):
+    monkeypatch.delenv("TENCENTCLOUD_SECRET_ID", raising=False)
+    with pytest.raises(SystemExit, match="TENCENTCLOUD_SECRET_ID"):
+        AGSEnvironment.preflight()
+    with pytest.raises(ValueError, match="TENCENTCLOUD_SECRET_ID"):
+        EnvironmentFactory.create_environment_from_import_path(
+            "harbor_ags.environment:AGSEnvironment",
+            environment_dir=tmp_path / "environment",
+            environment_name="test",
+            session_id="test__missing_cred",
+            trial_paths=TrialPaths(trial_dir=tmp_path),
+            task_env_config=EnvironmentConfig(),
+        )
+
+
 def _frame(body: dict, flags: int = 0) -> bytes:
     payload = json.dumps(body).encode()
     return struct.pack(">BI", flags, len(payload)) + payload
@@ -206,6 +307,31 @@ async def test_stop_sandbox_can_retry_cloud_failure(running_environment):
     assert environment._sandbox_id is None
 
 
+async def test_stop_sandbox_treats_already_stopped_as_idempotent(running_environment):
+    environment = running_environment
+    environment._ags.StopSandboxInstance.side_effect = TencentCloudSDKException(
+        "UnsupportedOperation.SandboxInstance",
+        "sandbox instance is in STOPPED state",
+    )
+
+    await environment.stop(delete=True)
+    assert environment._sandbox_id is None
+
+
+async def test_stop_sandbox_reraises_non_terminal_unsupported_operation(
+    running_environment,
+):
+    environment = running_environment
+    environment._ags.StopSandboxInstance.side_effect = TencentCloudSDKException(
+        "UnsupportedOperation.SandboxInstance",
+        "sandbox instance is in STARTING state",
+    )
+
+    with pytest.raises(TencentCloudSDKException, match="STARTING"):
+        await environment.stop(delete=True)
+    assert environment._sandbox_id == "test-instance"
+
+
 class _FragmentedStream(httpx.AsyncByteStream):
     def __init__(self, data: bytes):
         self._data = data
@@ -243,7 +369,9 @@ async def test_ags_envd_exec_decodes_chunks_and_reports_exit_status(monkeypatch)
         assert request.url.path == "/process.Process/Start"
         assert request.headers["X-Access-Token"] == "instance-token"
         assert request.headers["Authorization"] == "Basic cm9vdDo="
-        process = json.loads(request.content[5:])["process"]
+        body = json.loads(request.content[5:])
+        assert body["stdin"] is False
+        process = body["process"]
         assert process["cwd"] == "/app"
         assert process["envs"] == {"TASK": "yes"}
         assert process["args"] == ["-c", "test command"]
@@ -355,7 +483,7 @@ async def test_ags_envd_aborts_incomplete_commands(monkeypatch, failure):
         assert request.headers["Authorization"] == "Basic cm9vdDo="
         assert request.headers["X-Access-Token"] == "instance-token"
         assert json.loads(request.content) == {
-            "process": {"tag": tag},
+            "process": {"pid": 42},
             "signal": "SIGNAL_SIGKILL",
         }
         signalled = True
@@ -389,6 +517,41 @@ async def test_ags_envd_aborts_incomplete_commands(monkeypatch, failure):
                 await task
             else:
                 await run
+    assert signalled
+
+
+async def test_ags_envd_aborts_by_tag_when_start_event_never_arrives(monkeypatch):
+    tag = None
+    signalled = False
+
+    class SilentStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            await asyncio.Future()
+            yield b""
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        nonlocal tag, signalled
+        if request.url.path == "/process.Process/Start":
+            tag = json.loads(request.content[5:])["tag"]
+            return httpx.Response(200, stream=SilentStream())
+        assert request.url.path == "/process.Process/SendSignal"
+        assert json.loads(request.content) == {
+            "process": {"tag": tag},
+            "signal": "SIGNAL_SIGKILL",
+        }
+        signalled = True
+        return httpx.Response(200, json={})
+
+    async with _mock_envd(monkeypatch, handle) as envd:
+        with pytest.raises(TimeoutError):
+            await envd.run(
+                "test command",
+                cwd=None,
+                user="root",
+                env=None,
+                timeout=0.05,
+                callback=None,
+            )
     assert signalled
 
 
@@ -643,6 +806,7 @@ async def test_numeric_uid_resolves_via_passwd_and_caches(running_environment):
     await environment.exec("id", user="1000")
     # Lookup happens once, then two actual exec calls run as "worker".
     assert environment._run.call_count == 3
+    assert '|| [ -n "$name" ]' in environment._run.call_args_list[0].args[0]
     assert environment._run.call_args_list[0].kwargs["user"] == "root"
     assert environment._run.call_args_list[1].kwargs["user"] == "worker"
     assert environment._run.call_args_list[2].kwargs["user"] == "worker"
@@ -718,6 +882,10 @@ async def test_ags_envd_deadline_exceeded_raises_timeout_and_aborts(monkeypatch)
                 flags=2,
             )
             return httpx.Response(200, content=data)
+        assert json.loads(request.content) == {
+            "process": {"pid": 9},
+            "signal": "SIGNAL_SIGKILL",
+        }
         signalled = True
         return httpx.Response(200, json={})
 
@@ -731,7 +899,13 @@ async def test_ags_envd_deadline_exceeded_raises_timeout_and_aborts(monkeypatch)
 
 @pytest.mark.parametrize(
     ("status", "expected"),
-    [("signal: killed", 137), ("signal: terminated", 143)],
+    [
+        ("signal: killed", 137),
+        ("signal: terminated", 143),
+        ("signal: segmentation fault (core dumped)", 139),
+        ("signal: aborted (core dumped)", 134),
+        ("signal: floating point exception (core dumped)", 136),
+    ],
 )
 async def test_ags_envd_named_signal_exit_code(monkeypatch, status, expected):
     def handle(request: httpx.Request) -> httpx.Response:

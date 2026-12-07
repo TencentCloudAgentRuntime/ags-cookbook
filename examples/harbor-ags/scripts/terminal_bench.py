@@ -46,8 +46,6 @@ def main() -> None:
 
     if not os.environ.get("AGS_REGISTRY_REPOSITORY", "").strip():
         parser.error("AGS_REGISTRY_REPOSITORY is required for a real Dockerfile build")
-    if not os.environ.get("AGS_TOOL", "").strip():
-        parser.error("AGS_TOOL is required")
     run("docker", "buildx", "version")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
     output = ROOT / ".local" / "terminal-bench" / stamp

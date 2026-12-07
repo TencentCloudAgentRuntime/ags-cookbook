@@ -13,20 +13,10 @@ not to the upstream Harbor project or its other contributors' work.
   `CITATION.cff`, and Git history at that revision.
 - License: https://github.com/harbor-framework/harbor/blob/a215bfa03ccc026d22a0f11d5d6c51a8a46f0510/LICENSE
 
-Harbor is installed as a dependency. Its repository and Git history are not
-vendored here. The original AGS integration was developed against Harbor in a
-fork (integration revision `58c33defab1bdff2f2f255ef5a5d7c89c70df08c`).
-The three provider modules and their tests were moved into this package.
-Imports, environment type identification, and factory tests were changed to
-use Harbor's external-provider interface. The smoke task was also retained.
-The options annotation was adapted for current type checking, and the minimum
-instance timeout was aligned with the Cloud API's 300-second minimum.
-Sandbox cleanup was hardened so a local envd connection-close failure does not
-prevent the Cloud API stop request, with regression tests for cleanup and retry.
-The image builder now preserves task Dockerfiles and reuses prebuilt images
-unchanged. envd is supplied through an Image Volume; command defaults use the
-main image OCI identity and working directory. The pinned Harbor distribution
-has no root `NOTICE` file.
+Harbor is installed as an unmodified upstream dependency; its repository and
+Git history are not vendored here. This package implements an external Harbor
+provider against Harbor's `BaseEnvironment` and `EnvironmentOptions` interfaces.
+The pinned Harbor distribution has no root `NOTICE` file.
 
 ## Runtime dependencies
 

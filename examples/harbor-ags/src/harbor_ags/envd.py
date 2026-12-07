@@ -34,7 +34,7 @@ _SERVER_TIMEOUT_GRACE_SEC = 30
 _OUTPUT_STREAMS: tuple[OutputStream, ...] = ("stdout", "stderr")
 _EXIT_STATUS = re.compile(r"(?:exit status|exited with code) (-?[0-9]+)")
 _SIGNAL_STATUS = re.compile(r"(?:signal|terminated by signal) ([0-9]+)")
-_NAMED_SIGNAL_STATUS = re.compile(r"signal:\s*(.+)")
+_NAMED_SIGNAL_STATUS = re.compile(r"signal:\s*(.+?)(?:\s*\(core dumped\))?")
 # Go's syscall.Signal.String() descriptions on Linux.
 _GO_SIGNAL_NUMBERS: dict[str, int] = {
     "hangup": 1,
@@ -186,7 +186,8 @@ class AGSEnvdClient:
         if env:
             process["envs"] = env
         tag = f"harbor-{uuid4().hex}"
-        request = json.dumps({"process": process, "tag": tag}).encode()
+        # Bind /dev/null explicitly; envd defaults stdin to an open pipe when omitted.
+        request = json.dumps({"process": process, "tag": tag, "stdin": False}).encode()
         keepalive_sec = max(
             1, min(_DEFAULT_KEEPALIVE_SEC, int(self._request_timeout // 2))
         )
@@ -216,6 +217,7 @@ class AGSEnvdClient:
         }
         return_code = None
         process_started = False
+        process_pid: int | None = None
         process_ended = False
         stream_rejected = False
         try:
@@ -234,8 +236,17 @@ class AGSEnvdClient:
                 stream_rejected = not response.is_success
                 await _raise_for_status(response)
                 async for event in _process_events(response):
-                    if "start" in event:
+                    if (start_event := event.get("start")) is not None:
                         process_started = True
+                        raw_pid = (
+                            start_event.get("pid")
+                            if isinstance(start_event, dict)
+                            else None
+                        )
+                        if isinstance(raw_pid, int) and not isinstance(raw_pid, bool):
+                            process_pid = raw_pid
+                        elif isinstance(raw_pid, str) and raw_pid.isdigit():
+                            process_pid = int(raw_pid)
                     if data := event.get("data"):
                         for stream in _OUTPUT_STREAMS:
                             if encoded := data.get(stream):
@@ -256,7 +267,7 @@ class AGSEnvdClient:
                 isinstance(exc, _ProcessStreamError) and not process_started
             )
             if not (process_ended or stream_rejected or rejected_start):
-                await self._abort_process(tag, user)
+                await self._abort_process(tag, user, pid=process_pid)
             raise
 
         for stream in _OUTPUT_STREAMS:
@@ -270,14 +281,18 @@ class AGSEnvdClient:
             return_code=return_code,
         )
 
-    async def _abort_process(self, tag: str, user: str | None) -> None:
-        # envd can continue running after the Start stream closes. Select
-        # the command by our unique tag, even if StartEvent never reached us.
+    async def _abort_process(
+        self, tag: str, user: str | None, *, pid: int | None = None
+    ) -> None:
+        # Prefer PID lookup when StartEvent arrived: envd 0.5.14-oci's tag
+        # selector stops iterating its process map on the first mismatch. Fall
+        # back to the unique tag when StartEvent never reached us.
+        selector: dict[str, Any] = {"pid": pid} if pid is not None else {"tag": tag}
         try:
             async with asyncio.timeout(_SIGNAL_TIMEOUT_SEC):
                 response = await self._client.post(
                     "/process.Process/SendSignal",
-                    json={"process": {"tag": tag}, "signal": "SIGNAL_SIGKILL"},
+                    json={"process": selector, "signal": "SIGNAL_SIGKILL"},
                     headers={
                         "X-Access-Token": await self._token(),
                         "Connect-Protocol-Version": "1",
@@ -289,7 +304,11 @@ class AGSEnvdClient:
                 if response.status_code != 404:
                     await _raise_for_status(response)
         except Exception:
-            logger.warning("Could not stop AGS envd process %s.", tag, exc_info=True)
+            logger.warning(
+                "Could not stop AGS envd process %s.",
+                pid if pid is not None else tag,
+                exc_info=True,
+            )
 
     async def upload_file(self, source: Path, target: str) -> None:
         headers = {"X-Access-Token": await self._token()}

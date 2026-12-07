@@ -5,7 +5,7 @@
 接口，不使用 E2B SDK。envd 通过独立的只读 Image Volume 挂载，不写入任务镜像。
 
 依赖固定在官方 Harbor 提交 `a215bfa03ccc026d22a0f11d5d6c51a8a46f0510`，
-无需修改 Harbor 的注册表，无需访问内网 Git，也不把 Harbor 源码和历史带入 cookbook。
+无需修改 Harbor 的注册表，也不将 Harbor 源码纳入本目录。
 
 ## 前置条件
 
@@ -22,29 +22,10 @@
 参考腾讯云[自定义镜像文档](https://cloud.tencent.com/document/product/1814/127487)
 及 [Image Volume 文档](https://cloud.tencent.com/document/product/1814/141335)。
 
-## 安装与运行
-
-```bash
-cd examples/harbor-ags
-make setup
-cp .env.example .env
-# 编辑 .env 后，导出环境变量（不会自动读取 .env）：
-set -a
-. ./.env
-set +a
-make run
-```
-
-必填变量为 `TENCENTCLOUD_SECRET_ID`、`TENCENTCLOUD_SECRET_KEY`、`AGS_REGION`
-、`AGS_TOOL` 和 `AGS_ENVD_IMAGE`。临时凭据可增加 `TENCENTCLOUD_SESSION_TOKEN`。
-`.env` 不进入版本控制，变量值应使用兼容 shell 的引号。
-冒烟任务使用 Oracle，不需要模型 API Key；预期 reward 为 `1.0`。
-结果在 `.local/jobs/`，正常清理会停止沙箱。
-
 ## 准备 envd 镜像卷
 
-使用仓库现有配方构建并发布一次，供不同任务共享。将 `AGS_ENVD_IMAGE` 设置为
-自己的仓库地址和版本标签，完成 `docker login` 后，在仓库根目录执行：
+执行 `make run` 前，先使用仓库现有配方构建并发布一次共享镜像卷。将 `AGS_ENVD_IMAGE`
+设置为自己的仓库地址和版本标签，完成 `docker login` 后，在仓库根目录执行：
 
 ```bash
 docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
@@ -66,7 +47,28 @@ entrypoint。镜像卷只提供文件，不合并其 OCI 配置；更新 envd �
 
 命令用户优先级：显式 `exec(user=...)`、Harbor 阶段默认用户、`--ek user=...`、
 主镜像 OCI 用户。任务 `workdir` 覆盖镜像实际工作目录；相对命令及文件路径基于该目录解析。
-Provider 不再向任务 Dockerfile 追加 envd 或 `USER root`。
+Provider 不向任务 Dockerfile 追加 envd 或 `USER root`。
+
+## 安装与运行
+
+完成上述 envd 镜像卷发布后，安装依赖、配置 `.env`（含 `AGS_ENVD_IMAGE`）并运行冒烟任务：
+
+```bash
+cd examples/harbor-ags
+make setup
+cp .env.example .env
+# 编辑 .env 填入凭据、工具和 AGS_ENVD_IMAGE 后导出环境变量（不会自动读取 .env）：
+set -a
+. ./.env
+set +a
+make run
+```
+
+必填变量为 `TENCENTCLOUD_SECRET_ID`、`TENCENTCLOUD_SECRET_KEY`、`AGS_REGION`、
+`AGS_TOOL` 和 `AGS_ENVD_IMAGE`。临时凭据可增加 `TENCENTCLOUD_SESSION_TOKEN`。
+`.env` 不进入版本控制，变量值应使用兼容 shell 的引号。
+冒烟任务使用 Oracle，不需要模型 API Key；预期 reward 为 `1.0`。
+结果在 `.local/jobs/`，正常清理会停止沙箱。
 
 ## Dockerfile 与真实 Terminal-Bench 验证
 
@@ -143,7 +145,10 @@ SDK 凭据保留在宿主进程，不要作为任务环境变量传入沙箱。
   本机推送成功不代表 AGS 具备拉取网络条件。
 - CCR 个人版使用标签或 `tag@sha256:...`，不支持只提供
   `repository@sha256:...`。构建器会在 digest 前保留标签。
-- 验证器下载超时：检查沙箱访问 GitHub/PyPI 的能力。需要手工补依赖的运行不能算无人干预通过。
+- 资源覆盖：AGS 在传递 `CustomConfiguration.Resources` 时要求同时提供 `CPU` 和
+  `Memory`。若任务或 `ResourceMode.IGNORE` 仅保留其中一项，默认会记录告警并回退使用
+  Tool 默认规格（若另一项显式指定 `ResourceMode.REQUEST` 则抛出 `ValueError`）。
+- 验证器下载超时：检查沙箱访问 GitHub/PyPI 的出网能力。
 - 任务设置了 `docker_image` 时通常使用该镜像；有 Dockerfile 和构建仓库时，
   `--force-build` 可强制重新构建。
 - `--no-delete` 会保留沙箱到其存活时间到期。
@@ -159,16 +164,6 @@ make build
 单元测试 mock 云 API 和 HTTP，不需要真实凭据。`check` 执行 Ruff 和 ty，
 `build` 输出 wheel 和源码包。更新 Harbor 固定提交后，要重新生成 `uv.lock`，
 运行测试并重跑真实任务验证。
-
-2026-12-07 已使用固定的 Harbor 和 Terminal-Bench 提交完成 Image Volume 验证：
-从原始 `db-wal-recovery` Dockerfile 构建并推送 CCR，在香港 AGS 上挂载独立只读 envd 卷运行。
-未经修改的验证器 7 项测试全部通过，reward 为 `1.0`，回收到 11 条 JSON 记录。
-运行中确认主镜像不存在 `/usr/bin/envd`，PID 1 执行挂载的二进制。没有手工补充验证器依赖。
-
-独立非 root 镜像检查验证了 UID 10001、OCI 工作目录及环境继承、显式 root 执行、
-只读卷及 `0:0`/`4755` 权限、2 MiB 二进制文件及目录往返和命令超时。
-使用 Tool 默认主镜像的冒烟任务 reward 同样为 `1.0`。已确认本轮实例全部停止，
-临时 Tool、验证镜像和专用本地构建器已清理。
 
 采用 Apache-2.0，见 [LICENSE](LICENSE) 和
 [第三方声明](THIRD_PARTY_NOTICES.md)。保留上游版权和归属声明；分发镜像、

@@ -8,7 +8,7 @@ provider does not use the E2B SDK.
 
 Harbor is pinned to official commit
 `a215bfa03ccc026d22a0f11d5d6c51a8a46f0510`. It is installed as a dependency;
-no Harbor fork, registry patch, or internal Git access is required.
+no Harbor fork or registry patch is required.
 
 ## Prerequisites
 
@@ -28,30 +28,12 @@ no Harbor fork, registry patch, or internal Git access is required.
 See Tencent Cloud's [custom image guide](https://cloud.tencent.com/document/product/1814/127487)
 and [Image Volume documentation](https://cloud.tencent.com/document/product/1814/141335).
 
-## Setup
-
-```bash
-cd examples/harbor-ags
-make setup
-cp .env.example .env
-# Edit .env with your credentials and tool configuration, then export it:
-set -a
-. ./.env
-set +a
-make run
-```
-
-`.env` is ignored by Git and is not loaded automatically. Use shell-compatible
-quoting for values. `make run` executes the included smoke task with Harbor's
-Oracle agent. No model API key is needed. Expected reward: `1.0`; results and
-verifier logs are written under `.local/jobs/`. Harbor stops the sandbox during
-normal trial cleanup; its timeout is also a lifetime limit.
-
 ## Prepare the envd Image Volume
 
-Build and publish the shared volume once using the existing cookbook recipe.
-Run this from the repository root after setting `AGS_ENVD_IMAGE` to your own
-registry reference with a version tag and authenticating with `docker login`:
+Build and publish the shared volume once using the cookbook recipe before
+running `make run`. Run this from the repository root after setting
+`AGS_ENVD_IMAGE` to your own registry reference with a version tag and
+authenticating with `docker login`:
 
 ```bash
 docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
@@ -79,6 +61,28 @@ Command user precedence is: explicit `exec(user=...)`, Harbor's phase default,
 `--ek user=...`, then the main image's OCI user. The task's `workdir` overrides
 the actual image working directory; relative execution/transfer paths resolve
 against that directory. No `USER root` or envd layer is appended to task images.
+
+## Setup
+
+After publishing the envd Image Volume above, install dependencies, configure
+`.env` (including `AGS_ENVD_IMAGE`), and run the smoke task:
+
+```bash
+cd examples/harbor-ags
+make setup
+cp .env.example .env
+# Edit .env with your credentials, tool, and AGS_ENVD_IMAGE, then export it:
+set -a
+. ./.env
+set +a
+make run
+```
+
+`.env` is ignored by Git and is not loaded automatically. Use shell-compatible
+quoting for values. `make run` executes the included smoke task with Harbor's
+Oracle agent. No model API key is needed. Expected reward: `1.0`; results and
+verifier logs are written under `.local/jobs/`. Harbor stops the sandbox during
+normal trial cleanup; its timeout is also a lifetime limit.
 
 ## Dockerfile builds and Terminal-Bench
 
@@ -170,8 +174,12 @@ remain in the host process; do not put them in task environment variables.
   does not establish pull access from AGS.
 - CCR personal edition accepts tags or `tag@sha256:...` references, not bare
   `repository@sha256:...` references. The builder preserves the tag with the digest.
-- Verifier download timeouts: check sandbox egress to GitHub/PyPI. A run needing
-  manual dependency staging is not an unattended end-to-end pass.
+- Resource overrides: AGS requires both `CPU` and `Memory` whenever
+  `CustomConfiguration.Resources` is sent. If a task or `ResourceMode.IGNORE`
+  leaves either unset, partial overrides fall back to the Tool default resources
+  (or raise `ValueError` when the other resource explicitly requests
+  `ResourceMode.REQUEST`).
+- Verifier download timeouts: check sandbox egress to GitHub/PyPI.
 - A task with `docker_image` normally uses that image; `--force-build` forces
   Dockerfile rebuilding when a Dockerfile and build repository are available.
 - `--no-delete` leaves the sandbox running until its configured timeout.
@@ -185,25 +193,11 @@ make build   # Source distribution and wheel in dist/
 ```
 
 When changing the Harbor pin, regenerate `uv.lock` and rerun these checks plus
-the real task. The provider uses Harbor interfaces that may change between
+a real task run. The provider uses Harbor interfaces that may change between
 releases. Unit tests cover external loading/preflight, SDK request construction,
-process streaming/cancellation, file transfer failures, unmodified Dockerfile builds, prebuilt-image reuse,
-Image Volume requests, OCI user handling, and sandbox cleanup/retry.
-
-Validated on 2026-12-07 with the pinned Harbor and Terminal-Bench revisions:
-the original `db-wal-recovery` Dockerfile was built and pushed to CCR, then
-executed on Hong Kong AGS with a separate read-only envd Image Volume. All seven
-unchanged verifier tests passed, reward was `1.0`, and 11 recovered JSON records
-were downloaded. The running sandbox was checked to confirm that `/usr/bin/envd`
-was absent and PID 1 used the mounted binary. No verifier dependencies were
-manually staged.
-
-A separate non-root image check verified UID 10001, OCI working directory and
-environment inheritance, explicit root execution, a read-only `0:0`/`4755` envd
-mount, 2 MiB binary and directory roundtrips, and command timeout handling.
-The Tool-default-image smoke task also returned reward `1.0`. All validation
-instances were confirmed stopped; temporary Tools, images, and the dedicated
-local builder were removed.
+process streaming/cancellation/timeouts, file and directory transfers,
+unmodified Dockerfile builds, prebuilt-image reuse, Image Volume requests,
+OCI user and numeric UID handling, and idempotent sandbox cleanup/retry.
 
 ## License
 

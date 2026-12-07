@@ -32,6 +32,7 @@ from harbor.environments.tar_transfer import (
     pack_dir_to_file,
     tar_pack_succeeded,
 )
+from harbor.models.trial.config import ResourceMode
 from pydantic import Field, field_validator
 from tencentcloud.ags.v20250920 import ags_client, models
 from tencentcloud.common.credential import Credential
@@ -83,6 +84,10 @@ class AGSOptions(EnvironmentOptions):
         return value
 
 
+class _MissingCredentialError(ValueError):
+    """Required AGS credential or region environment variable is unset."""
+
+
 class _ResolvedConfig(NamedTuple):
     secret_id: str
     secret_key: str
@@ -121,7 +126,7 @@ class AGSEnvironment(BaseEnvironment):
         for name in ("TENCENTCLOUD_SECRET_ID", "TENCENTCLOUD_SECRET_KEY", "AGS_REGION"):
             value = os.environ.get(name, "").strip()
             if not value:
-                raise SystemExit(f"Set {name} to use the AGS environment.")
+                raise _MissingCredentialError(f"Set {name} to use the AGS environment.")
             creds[name] = value
         envd_image = cls._envd_image_reference(options)
         region = creds["AGS_REGION"]
@@ -165,12 +170,16 @@ class AGSEnvironment(BaseEnvironment):
     def preflight(cls, kwargs: dict[str, Any] | None = None) -> None:
         super().preflight(kwargs)
         options = cast(AGSOptions, cls.parse_options(kwargs))
-        cls._resolve_config(options)
+        try:
+            cls._resolve_config(options)
+        except _MissingCredentialError as exc:
+            raise SystemExit(str(exc)) from None
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         options = cast(AGSOptions, self.options)
         config = self._resolve_config(options)
+        self._validate_resource_pair()
         self._domain = config.domain
         self._tool = config.tool
         self._repository = config.repository
@@ -280,6 +289,53 @@ class AGSEnvironment(BaseEnvironment):
             force_build=force_build,
         )
 
+    def _validate_resource_pair(self) -> None:
+        explicit_request = (
+            self._cpu_resource_mode == ResourceMode.REQUEST
+            or self._memory_resource_mode == ResourceMode.REQUEST
+        )
+        if explicit_request and (
+            self._effective_cpus is None or self._effective_memory_mb is None
+        ):
+            raise ValueError(
+                "AGS CustomConfiguration.Resources requires both cpus and memory_mb "
+                "when requesting resource overrides."
+            )
+
+    def _resource_configuration(self) -> dict[str, str] | None:
+        self._validate_resource_pair()
+        cpus = self._effective_cpus
+        memory_mb = self._effective_memory_mb
+        storage_mb = self._effective_storage_mb
+        if cpus is None and memory_mb is None and storage_mb is None:
+            return None
+        if cpus is None or memory_mb is None:
+            self.logger.warning(
+                "AGS CustomConfiguration.Resources requires both CPU and Memory; "
+                "omitting partial resource overrides (cpus=%r, memory_mb=%r, "
+                "storage_mb=%r) and falling back to the Tool default resources.",
+                cpus,
+                memory_mb,
+                storage_mb,
+            )
+            return None
+        resources: dict[str, str] = {
+            "CPU": str(cpus),
+            "Memory": f"{memory_mb}Mi",
+        }
+        if storage_mb is not None:
+            storage_gib = ceil(storage_mb / 1024)
+            if storage_gib > 20:
+                self.logger.warning(
+                    "Requested storage %dGi exceeds the documented AGS maximum of 20Gi.",
+                    storage_gib,
+                )
+            size = next(
+                (size for size in (1, 5, 10, 20) if size >= storage_gib), storage_gib
+            )
+            resources["Storage"] = f"{size}Gi"
+        return resources
+
     def _start_request(self, image: str | None) -> models.StartSandboxInstanceRequest:
         params: dict[str, Any] = {
             "ToolId" if self._tool.startswith("sdt-") else "ToolName": self._tool,
@@ -321,23 +377,7 @@ class AGSEnvironment(BaseEnvironment):
             configuration["Env"] = [
                 {"Name": name, "Value": value} for name, value in env.items()
             ]
-        resources = {}
-        if self._effective_cpus is not None:
-            resources["CPU"] = str(self._effective_cpus)
-        if self._effective_memory_mb is not None:
-            resources["Memory"] = f"{self._effective_memory_mb}Mi"
-        if self._effective_storage_mb is not None:
-            storage_gib = ceil(self._effective_storage_mb / 1024)
-            if storage_gib > 20:
-                self.logger.warning(
-                    "Requested storage %dGi exceeds the documented AGS maximum of 20Gi.",
-                    storage_gib,
-                )
-            size = next(
-                (size for size in (1, 5, 10, 20) if size >= storage_gib), storage_gib
-            )
-            resources["Storage"] = f"{size}Gi"
-        if resources:
+        if resources := self._resource_configuration():
             configuration["Resources"] = resources
         if configuration:
             params["CustomConfiguration"] = configuration
@@ -428,6 +468,18 @@ class AGSEnvironment(BaseEnvironment):
                 )
             raise
 
+    @staticmethod
+    def _is_already_stopped_error(exc: TencentCloudSDKException) -> bool:
+        code = exc.get_code()
+        if code in {"ResourceNotFound", "ResourceNotFound.SandboxInstance"}:
+            return True
+        if code == "UnsupportedOperation.SandboxInstance":
+            message = (exc.get_message() or "").upper()
+            return (
+                "STOPPED" in message or "TERMINATED" in message or "DELETED" in message
+            )
+        return False
+
     @override
     async def stop(self, delete: bool) -> None:
         if self._sandbox_id is None:
@@ -448,10 +500,7 @@ class AGSEnvironment(BaseEnvironment):
             try:
                 await asyncio.to_thread(self._ags.StopSandboxInstance, request)
             except TencentCloudSDKException as exc:
-                if exc.get_code() not in {
-                    "ResourceNotFound",
-                    "ResourceNotFound.SandboxInstance",
-                }:
+                if not self._is_already_stopped_error(exc):
                     raise
         else:
             self.logger.info(
@@ -514,7 +563,7 @@ class AGSEnvironment(BaseEnvironment):
             return self._uid_users[uid]
         # envd BasicAuth looks up usernames via os/user.Lookup rather than UIDs.
         result = await self._run(
-            "while IFS=: read -r name _ entry_uid _; do "
+            'while IFS=: read -r name _ entry_uid _ || [ -n "$name" ]; do '
             f'[ "$entry_uid" = "{uid}" ] && printf \'%s\\n\' "$name" && exit 0; '
             "done < /etc/passwd; exit 1",
             cwd="/",
