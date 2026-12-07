@@ -33,7 +33,7 @@
 ### 重型 / 外部依赖
 
 - `osworld-ags` —— 上游 OSWorld 的 overlay；需要额外 checkout、Python 3.12.12，以及可用的 OSWorld-compatible AGS 工具
-- `osworld-custom-image` —— 直接访问 OSWorld 桌面，构建自定义 OCI 并通过自动快照使用
+- `osworld-custom-image` —— 打开 OSWorld 桌面，构建自定义 OCI 镜像并通过自动快照使用
 - `waa-ags` —— 上游 Windows Agent Arena 的 overlay；需要额外 checkout、WAA 兼容的 AGS sandbox 模板，以及 OpenAI 兼容的模型接入点
 
 ## 共享本地约定
