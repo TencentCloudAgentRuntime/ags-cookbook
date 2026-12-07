@@ -1,0 +1,16 @@
+schema_version = "1.4"
+
+[task]
+name = "harbor/ags-smoke"
+description = "Check command execution and verifier artifacts in an Agent Runtime sandbox."
+version = "1.0.0"
+
+[agent]
+timeout_sec = 30.0
+
+[verifier]
+timeout_sec = 30.0
+
+[environment]
+build_timeout_sec = 180.0
+workdir = "/tmp"

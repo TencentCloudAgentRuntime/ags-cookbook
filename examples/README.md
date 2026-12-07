@@ -22,6 +22,7 @@ This directory contains runnable AGS examples. Each example keeps its own README
 - `dind` — self-starting Docker-in-Docker Tool that runs a real Terminal-Bench Compose task with Harbor Oracle
 - `envd-oci-env` — preserve OCI image environment variables when envd is PID 1
 - `github-actions-sandbox` — evaluate candidate code in AGS from GitHub Actions and collect test reports
+- [`harbor-ags`](./harbor-ags/README.md) — independent Harbor custom sandbox provider for AGS using Tencent Cloud SDK and a read-only envd Image Volume
 - `harness-nix-volume` — package a self-contained Harness runtime with Nix and mount it into a custom image
 - `mini-swe-agent` — SWE-bench evaluation with AGS SWE sandbox and SWE-ReX runtime
 - `mobile-use` — Android / Appium automation in AGS
@@ -59,6 +60,7 @@ Some heavier or externally overlaid examples are exceptions, but they should sti
 | `dind` | advanced | Docker + Compose + envd + Harbor + agr | `make run` | Creates a DinD Tool and runs a real Terminal-Bench Compose task with Harbor Oracle |
 | `envd-oci-env` | advanced | Bash + Docker + agr | `make run` | Reproduces and validates envd OCI environment inheritance |
 | `github-actions-sandbox` | advanced | Python + GitHub Actions + code sandbox | `make run` | Evaluate candidate code in AGS from GitHub Actions and collect test reports |
+| [`harbor-ags`](./harbor-ags/README.md) | advanced | Python + Harbor + Tencent Cloud SDK | `make run` | External provider with envd Image Volume, Dockerfile builds and pinned Terminal-Bench validation |
 | `harness-nix-volume` | advanced | Nix + custom image + image volume | `make build-images` then `make run` | Mount self-contained Harness dependencies into a main image |
 | `html-processing` | starter | Python + browser/code sandboxes | `make run` | Good visual intro to dual-sandbox flow |
 | `hybrid-cookbook` | starter | Go | `make run` | Minimal Go integration path |
