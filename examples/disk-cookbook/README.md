@@ -27,6 +27,9 @@ Both examples need Tencent Cloud API credentials and a CAM role that AGS
 assumes to pull the sandbox image (`ROLE_ARN`). `agentcbs-volume` additionally
 needs an AGS API key for the data plane.
 
+Each example installs its own dependencies with `make setup`; `make run` also
+does it on the first run.
+
 ```bash
 cd system-disk
 cp .env.example .env    # fill in the credentials and ROLE_ARN
