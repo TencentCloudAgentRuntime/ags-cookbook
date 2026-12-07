@@ -59,6 +59,7 @@ Some heavier or externally overlaid examples are exceptions, but they should sti
 | `dind` | advanced | Docker + Compose + envd + Harbor + agr | `make run` | Creates a DinD Tool and runs a real Terminal-Bench Compose task with Harbor Oracle |
 | `envd-oci-env` | advanced | Bash + Docker + agr | `make run` | Reproduces and validates envd OCI environment inheritance |
 | `github-actions-sandbox` | advanced | Python + GitHub Actions + code sandbox | `make run` | Evaluate candidate code in AGS from GitHub Actions and collect test reports |
+| [`harbor-ags`](./harbor-ags/README.md) | advanced | Python + Harbor + Tencent Cloud SDK | `make run` | External provider with envd Image Volume, Dockerfile builds and pinned Terminal-Bench validation |
 | `harness-nix-volume` | advanced | Nix + custom image + image volume | `make build-images` then `make run` | Mount self-contained Harness dependencies into a main image |
 | `html-processing` | starter | Python + browser/code sandboxes | `make run` | Good visual intro to dual-sandbox flow |
 | `hybrid-cookbook` | starter | Go | `make run` | Minimal Go integration path |

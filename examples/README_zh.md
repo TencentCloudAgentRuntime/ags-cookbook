@@ -59,6 +59,7 @@
 | `dind` | 进阶 | Docker + Compose + envd + Harbor + agr | `make run` | 创建 DinD Tool，并通过 Harbor Oracle 运行真实的 Terminal-Bench Compose 任务 |
 | `envd-oci-env` | 进阶 | Bash + Docker + agr | `make run` | 复现并验证 envd 的 OCI 环境变量继承 |
 | `github-actions-sandbox` | 进阶 | Python + GitHub Actions + 代码沙箱 | `make run` | 从 GitHub Actions 调用 AGS 评测候选代码并回收测试报告 |
+| [`harbor-ags`](./harbor-ags/README_zh.md) | 进阶 | Python + Harbor + 腾讯云 SDK | `make run` | 独立 Provider，通过 Image Volume 挂载 envd，支持 Dockerfile 构建与固定版本的 Terminal-Bench 验证 |
 | `harness-nix-volume` | 进阶 | Nix + 自定义镜像 + 镜像卷 | `make build-images` 后 `make run` | 将自包含 Harness 依赖挂载进主镜像 |
 | `html-processing` | 入门 | Python + 浏览器/代码双沙箱 | `make run` | 适合作为双沙箱协作的直观起点 |
 | `hybrid-cookbook` | 入门 | Go | `make run` | 最小 Go 集成路径 |

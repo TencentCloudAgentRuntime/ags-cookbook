@@ -91,6 +91,7 @@ make example-run EXAMPLE=mini-rl
 | `dind` | Docker + Compose + envd + Harbor + agr | 自启动 DinD 沙箱，并通过 Harbor Oracle 运行真实的 Terminal-Bench Compose 任务 |
 | `envd-oci-env` | Bash + Docker + agr | envd 作为 PID 1 时保留 OCI 镜像环境变量 |
 | `github-actions-sandbox` | Python + GitHub Actions + 代码沙箱 | 从 GitHub Actions 调用 AGS 评测候选代码并回收测试报告 |
+| [`harbor-ags`](./examples/harbor-ags/README_zh.md) | Python + Harbor + 腾讯云 SDK | 独立 AGS Provider，通过 Image Volume 挂载 envd，支持 Dockerfile 构建、Terminal-Bench 执行和产物回收 |
 | `harness-nix-volume` | Nix + 自定义镜像 + 镜像卷 | 自包含 Harness 依赖挂载 |
 | `html-processing` | Python + Browser/Code 双沙箱 | HTML 协作处理 |
 | `hybrid-cookbook` | Go | 最小控制面 + 数据面流程 |
