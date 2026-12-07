@@ -7,7 +7,7 @@
 - **skills/**：AGS 的参考 Agent Skill 示例；详见 [`skills/README.md`](./skills/README.md)
 - **tutorials/**：SDK / Notebook 教程
 - **examples/**：可运行的浏览器、代码、移动端、Go、OSWorld 示例
-- **benchmarks/**：k6 压测脚本
+- **benchmarks/** 目录包含 [k6 压测脚本](./benchmarks/k6/README.md)。
 - **utils/**：调试辅助工具及经过验证的 envd 等运行时源码组件
 
 ## 环境要求
@@ -80,12 +80,18 @@ make example-run EXAMPLE=mini-rl
 
 | 示例 | 技术栈 | 说明 |
 |---|---|---|
+| [`agent-registry-multi-agent`](./examples/agent-registry-multi-agent/README_zh.md) | Node.js + A2A + MCP + DSH | 通过注册中心发现五个受治理 Agent，并运行可观察的多 Agent 交付闭环 |
+| [`agentcbs-volume`](./examples/agentcbs-volume/README_zh.md) | Python + 代码解释器镜像 + AgentCBS 存储模板 | 通过存储模板为沙箱挂载 AgentCBS 持久化磁盘 |
+| [`agentway-cookbook`](./examples/agentway-cookbook/README_zh.md) | Kubernetes + Helm + Markdown | 在 Tencent AGS 与 TKE 上部署、运维和观测 AgentWay |
 | `browser-agent` | Python + 浏览器沙箱 + LLM | 浏览器自动化 Agent |
 | `custom-image-go-sdk` | Go | 自定义镜像 / 自定义工具启动 |
 | `data-analysis` | Python + 代码沙箱 | 多 Context 数据分析 |
 | `deployment-cookbook` | agr CLI + Markdown | Deployment、伸缩、生命周期、亲和性与长驻 Agent 工作区场景 |
+| [`session-cookbook`](./examples/session-cookbook/README_zh.md) | Docker + Node.js + Python | 云端 Session 持久化，以及按版本区分的 DSH/pi 多实例切换参考实现 |
 | `dind` | Docker + Compose + envd + Harbor + agr | 自启动 DinD 沙箱，并通过 Harbor Oracle 运行真实的 Terminal-Bench Compose 任务 |
 | `envd-oci-env` | Bash + Docker + agr | envd 作为 PID 1 时保留 OCI 镜像环境变量 |
+| `github-actions-sandbox` | Python + GitHub Actions + 代码沙箱 | 从 GitHub Actions 调用 AGS 评测候选代码并回收测试报告 |
+| [`harbor-ags`](./examples/harbor-ags/README_zh.md) | Python + Harbor + 腾讯云 SDK | 独立 AGS Provider，通过 Image Volume 挂载 envd，支持 Dockerfile 构建、Terminal-Bench 执行和产物回收 |
 | `harness-nix-volume` | Nix + 自定义镜像 + 镜像卷 | 自包含 Harness 依赖挂载 |
 | `html-processing` | Python + Browser/Code 双沙箱 | HTML 协作处理 |
 | `hybrid-cookbook` | Go | 最小控制面 + 数据面流程 |
@@ -99,6 +105,11 @@ make example-run EXAMPLE=mini-rl
 | `waa-ags` | Python + Windows 沙箱 + LLM | 通过 overlay 在 AGS 上运行 Windows Agent Arena |
 
 详见 `examples/README_zh.md`，其中包含各示例的使用说明与推荐阅读顺序。
+
+## 已迁至 AGC Cookbook
+
+- [`dsh-awv-pelican`](https://github.com/TencentCloudAgentRuntime/agc-cookbook/blob/main/examples/dsh-awv-pelican/README_zh.md)演示多个 DeepSeek Harness Agent 共享一个 AWV 工作区。
+- [Agent 集群 Pod 启动性能测试](https://github.com/TencentCloudAgentRuntime/agc-cookbook/blob/main/benchmarks/agent-cluster/performance-test-sop.md)提供 Cube Pod 启动耗时与成功率测试。
 
 ## Skills 概览
 

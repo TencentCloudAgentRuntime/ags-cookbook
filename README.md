@@ -7,7 +7,7 @@ Examples, tutorials, and utilities for building on Tencent Cloud Agent Sandbox /
 - **Skills**: reference Agent Skill example for AGS; see [`skills/README.md`](./skills/README.md)
 - **Tutorials**: SDK and notebook-based onboarding
 - **Examples**: runnable browser, code, mobile, Go, and OSWorld demos
-- **Benchmarks**: k6 stress scripts
+- **Benchmarks**: [k6 stress scripts](./benchmarks/k6/README.md)
 - **Utils**: debugging helpers and validated runtime source components such as envd
 
 ## Repository requirements
@@ -87,12 +87,18 @@ You can also enter an example directory directly and run its local `make setup` 
 
 | Example | Stack | Notes |
 |---|---|---|
+| [`agent-registry-multi-agent`](./examples/agent-registry-multi-agent/README.md) | Node.js + A2A + MCP + DSH | Discover five governed agents through Agent Registry and run an observable multi-agent delivery loop |
+| [`agentcbs-volume`](./examples/agentcbs-volume/README.md) | Python + code interpreter image + AgentCBS VolumeTemplate | Start a sandbox with an AgentCBS disk mounted through a VolumeTemplate |
+| [`agentway-cookbook`](./examples/agentway-cookbook/README.md) | Kubernetes + Helm + Markdown | Deploy, operate, and observe AgentWay on Tencent AGS and TKE |
 | `browser-agent` | Python + browser sandbox + LLM | Browser automation agent |
 | `custom-image-go-sdk` | Go | Custom-image / custom-tool startup |
 | `data-analysis` | Python + code sandbox | Multi-context data workflow |
 | [`deployment-cookbook`](./examples/deployment-cookbook/README.md) | agr CLI + Markdown + Python | Deployment, scaling, lifecycle, affinity, native MCP server, and persistent agent workspace scenarios |
+| [`session-cookbook`](./examples/session-cookbook/README.md) | Docker + Node.js + Python | Cloud Session persistence and versioned DSH/pi replica-handoff references |
 | `dind` | Docker + Compose + envd + Harbor + agr | Self-starting DinD Sandbox that runs a real Terminal-Bench Compose task with Harbor Oracle |
 | `envd-oci-env` | Bash + Docker + agr | Preserve OCI image environment variables when envd is PID 1 |
+| `github-actions-sandbox` | Python + GitHub Actions + code sandbox | Evaluate candidate code in AGS from GitHub Actions and collect test reports |
+| [`harbor-ags`](./examples/harbor-ags/README.md) | Python + Harbor + Tencent Cloud SDK | Independent AGS provider with envd Image Volume; Dockerfile builds, Terminal-Bench execution and artifact collection |
 | `harness-nix-volume` | Nix + custom image + image volume | Self-contained Harness dependency mount |
 | `html-processing` | Python + browser/code sandboxes | Dual-sandbox HTML pipeline |
 | `hybrid-cookbook` | Go | Minimal control-plane + data-plane flow |
@@ -106,6 +112,11 @@ You can also enter an example directory directly and run its local `make setup` 
 | `waa-ags` | Python + Windows sandbox + LLM | Run Windows Agent Arena on AGS via a small overlay |
 
 See [examples/README.md](./examples/README.md) for per-example details and a starter/advanced/heavy picker.
+
+## Moved to Agent Cluster Cookbook
+
+- [`dsh-awv-pelican`](https://github.com/TencentCloudAgentRuntime/agc-cookbook/tree/main/examples/dsh-awv-pelican) runs multiple DeepSeek Harness Agents in one AWV workspace.
+- [Agent Cluster Pod startup benchmark](https://github.com/TencentCloudAgentRuntime/agc-cookbook/tree/main/benchmarks/agent-cluster) measures Cube Pod startup latency and success rates.
 
 ## Skills overview
 

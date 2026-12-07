@@ -12,11 +12,17 @@ This directory contains runnable AGS examples. Each example keeps its own README
 
 ### Advanced
 
+- [`agent-registry-multi-agent`](./agent-registry-multi-agent/README.md) — discover five governed A2A agents through Agent Registry and invoke them from DeepSeek Harness
+- [`agentcbs-volume`](./agentcbs-volume/README.md) — start a custom code-interpreter sandbox with an AgentCBS disk mounted through a VolumeTemplate
+- [`agentway-cookbook`](./agentway-cookbook/README.md) — deploy, operate, and observe AgentWay through scenario-oriented Tencent AGS and TKE guides
 - `browser-agent` — browser automation agent with an OpenAI-compatible LLM backend
 - `data-analysis` — multi-context data workflow with multiple generated artifacts
 - [`deployment-cookbook`](./deployment-cookbook/README.md) — Deployment management with `agr`, from httpbin basics and a native MCP server to a persistent agent workspace
+- [`session-cookbook`](./session-cookbook/README.md) — cloud Session persistence and versioned DSH/pi replica-handoff references
 - `dind` — self-starting Docker-in-Docker Tool that runs a real Terminal-Bench Compose task with Harbor Oracle
 - `envd-oci-env` — preserve OCI image environment variables when envd is PID 1
+- `github-actions-sandbox` — evaluate candidate code in AGS from GitHub Actions and collect test reports
+- [`harbor-ags`](./harbor-ags/README.md) — independent Harbor custom sandbox provider for AGS using Tencent Cloud SDK and a read-only envd Image Volume
 - `harness-nix-volume` — package a self-contained Harness runtime with Nix and mount it into a custom image
 - `mini-swe-agent` — SWE-bench evaluation with AGS SWE sandbox and SWE-ReX runtime
 - `mobile-use` — Android / Appium automation in AGS
@@ -44,12 +50,18 @@ Some heavier or externally overlaid examples are exceptions, but they should sti
 
 | Example | Classification | Primary stack | Primary command | Notes |
 |---|---|---|---|---|
+| [`agent-registry-multi-agent`](./agent-registry-multi-agent/README.md) | advanced | Node.js + A2A + MCP + DSH | `make run`, then `make register` | Includes Registry discovery and collaboration-view DSH plugin source |
+| [`agentcbs-volume`](./agentcbs-volume/README.md) | advanced | Python + code interpreter image + AgentCBS VolumeTemplate | `make run` | Requires Tencent Cloud API credentials and an image-pull RoleArn; no image build |
+| [`agentway-cookbook`](./agentway-cookbook/README.md) | advanced | Kubernetes + Helm + Markdown | `make run` | Scenario guides for AgentWay on Tencent AGS and TKE; detailed guides are in Chinese |
 | `browser-agent` | advanced | Python + browser sandbox + LLM | `make run` | Requires OpenAI-compatible LLM backend env vars |
 | `custom-image-go-sdk` | advanced | Go | `make run` | Requires custom tool/image setup in AGS account |
 | `data-analysis` | advanced | Python + code sandbox | `make run` | Generates multiple output files |
 | [`deployment-cookbook`](./deployment-cookbook/README.md) | advanced | agr CLI + Markdown + Python | Follow a scenario README | Covers deployment, scaling, lifecycle, affinity, a native MCP server, and a persistent agent workspace |
+| [`session-cookbook`](./session-cookbook/README.md) | advanced | Docker + Node.js + Python | Follow a framework README | Cloud Session persistence and versioned DSH/pi replica-handoff references |
 | `dind` | advanced | Docker + Compose + envd + Harbor + agr | `make run` | Creates a DinD Tool and runs a real Terminal-Bench Compose task with Harbor Oracle |
 | `envd-oci-env` | advanced | Bash + Docker + agr | `make run` | Reproduces and validates envd OCI environment inheritance |
+| `github-actions-sandbox` | advanced | Python + GitHub Actions + code sandbox | `make run` | Evaluate candidate code in AGS from GitHub Actions and collect test reports |
+| [`harbor-ags`](./harbor-ags/README.md) | advanced | Python + Harbor + Tencent Cloud SDK | `make run` | External provider with envd Image Volume, Dockerfile builds and pinned Terminal-Bench validation |
 | `harness-nix-volume` | advanced | Nix + custom image + image volume | `make build-images` then `make run` | Mount self-contained Harness dependencies into a main image |
 | `html-processing` | starter | Python + browser/code sandboxes | `make run` | Good visual intro to dual-sandbox flow |
 | `hybrid-cookbook` | starter | Go | `make run` | Minimal Go integration path |
@@ -61,6 +73,8 @@ Some heavier or externally overlaid examples are exceptions, but they should sti
 | `osworld-custom-image` | advanced | Python SDK + Docker | `make quickstart` | Desktop preview and Claude Code derived image |
 | `shop-assistant` | advanced | Python + browser sandbox | `make run` | Cookie-free guest mode now supported |
 | `waa-ags` | heavy | Python + Windows sandbox + LLM | `make setup` then `make run` | External WAA checkout, WAA-compatible AGS sandbox template, and OpenAI-compatible model endpoint required |
+
+[`dsh-awv-pelican`](https://github.com/TencentCloudAgentRuntime/agc-cookbook/tree/main/examples/dsh-awv-pelican) has moved to Agent Cluster Cookbook.
 
 From the repository root, you can use:
 
