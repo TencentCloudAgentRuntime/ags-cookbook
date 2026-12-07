@@ -36,12 +36,15 @@ def main() -> None:
     # Validate before downloading or allocating resources.
     from harbor_ags.environment import AGSEnvironment
 
-    AGSEnvironment.preflight(
-        {
-            "image_registry_type": args.registry_type,
-            "envd_image_registry_type": args.envd_registry_type,
-        }
-    )
+    try:
+        AGSEnvironment.preflight(
+            {
+                "image_registry_type": args.registry_type,
+                "envd_image_registry_type": args.envd_registry_type,
+            }
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
     import os
 
     if not os.environ.get("AGS_REGISTRY_REPOSITORY", "").strip():

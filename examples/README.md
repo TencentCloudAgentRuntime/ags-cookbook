@@ -22,6 +22,7 @@ This directory contains runnable AGS examples. Each example keeps its own README
 - `dind` — self-starting Docker-in-Docker Tool that runs a real Terminal-Bench Compose task with Harbor Oracle
 - `envd-oci-env` — preserve OCI image environment variables when envd is PID 1
 - `github-actions-sandbox` — evaluate candidate code in AGS from GitHub Actions and collect test reports
+- [`harbor-ags`](./harbor-ags/README.md) — independent Harbor custom sandbox provider for AGS using Tencent Cloud SDK and a read-only envd Image Volume
 - `harness-nix-volume` — package a self-contained Harness runtime with Nix and mount it into a custom image
 - `mini-swe-agent` — SWE-bench evaluation with AGS SWE sandbox and SWE-ReX runtime
 - `mobile-use` — Android / Appium automation in AGS

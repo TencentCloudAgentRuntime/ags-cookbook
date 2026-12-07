@@ -22,6 +22,7 @@
 - `dind` —— 自启动 Docker-in-Docker Tool，并通过 Harbor Oracle 运行真实的 Terminal-Bench Compose 任务
 - `envd-oci-env` —— envd 作为 PID 1 时保留 OCI 镜像环境变量
 - `github-actions-sandbox` —— 从 GitHub Actions 调用 AGS 评测候选代码并回收测试报告
+- [`harbor-ags`](./harbor-ags/README_zh.md) —— 面向 AGS 的独立 Harbor 自定义沙箱 Provider，使用腾讯云 SDK 与只读 envd 镜像卷
 - `harness-nix-volume` —— 用 Nix 打包自包含 Harness 运行时，并挂载到自定义主镜像
 - `mini-swe-agent` —— 基于 AGS SWE Sandbox 和 SWE-ReX runtime 运行 SWE-bench 评测
 - `mobile-use` —— 在 AGS 中运行 Android / Appium 自动化

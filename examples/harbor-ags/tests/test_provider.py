@@ -24,8 +24,8 @@ from tencentcloud.common.exception.tencent_cloud_sdk_exception import (
 )
 
 from harbor_ags.envd import AGSEnvdClient
-from harbor_ags.environment import AGSEnvironment
-from harbor_ags.image import build_image
+from harbor_ags.environment import AGSEnvironment, AGSOptions
+from harbor_ags.image import _docker, build_image
 
 
 @pytest.fixture(autouse=True)
@@ -1125,3 +1125,236 @@ async def test_ags_image_build_invalid_metadata_raises_sandbox_build_failed(
             tag="registry.example.com/team/image:harbor-test",
             force_build=True,
         )
+
+
+def test_ags_options_schema_documents_all_fields():
+    schema = AGSEnvironment.options_schema()
+    properties = schema["properties"]
+    for field_name in (
+        "tool",
+        "registry_repository",
+        "image_registry_type",
+        "envd_image",
+        "envd_image_registry_type",
+        "user",
+        "sandbox_timeout_sec",
+        "request_timeout_sec",
+    ):
+        assert properties[field_name].get("description"), field_name
+
+
+@pytest.mark.parametrize("bad_user", ["root:staff", "0:0", "1000:1000", True, -1])
+def test_ags_options_and_exec_reject_invalid_or_group_users(
+    running_environment, bad_user
+):
+    with pytest.raises(ValueError):
+        AGSOptions(user=bad_user)
+
+    with pytest.raises(ValueError):
+        asyncio.run(running_environment.exec("id", user=bad_user))
+
+
+def test_ags_options_user_normalization():
+    assert AGSOptions(user="   ").user is None
+    assert AGSOptions(user=" worker ").user == "worker"
+    assert AGSOptions(user=0).user == 0
+
+
+@pytest.mark.parametrize("compose_name", ["docker-compose.yaml", "compose.yml"])
+def test_validate_definition_rejects_compose_and_host_mounts(
+    monkeypatch, tmp_path, compose_name
+):
+    for key, value in {
+        "TENCENTCLOUD_SECRET_ID": "test-id",
+        "TENCENTCLOUD_SECRET_KEY": "test-key",
+        "AGS_REGION": "ap-guangzhou",
+        "AGS_TOOL": "sdt-example",
+    }.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.delenv("AGS_REGISTRY_REPOSITORY", raising=False)
+
+    env_dir = tmp_path / f"env-{compose_name}"
+    env_dir.mkdir()
+    (env_dir / compose_name).write_text("services:\n  main:\n    image: ubuntu\n")
+    with pytest.raises(ValueError, match="single-container"):
+        EnvironmentFactory.create_environment_from_import_path(
+            "harbor_ags.environment:AGSEnvironment",
+            environment_dir=env_dir,
+            environment_name="test",
+            session_id="test__compose",
+            trial_paths=TrialPaths(trial_dir=tmp_path),
+            task_env_config=EnvironmentConfig(),
+        )
+
+    clean_dir = tmp_path / f"clean-{compose_name}"
+    clean_dir.mkdir()
+    with pytest.raises(ValueError, match="host mounts"):
+        EnvironmentFactory.create_environment_from_import_path(
+            "harbor_ags.environment:AGSEnvironment",
+            environment_dir=clean_dir,
+            environment_name="test",
+            session_id="test__mounts",
+            trial_paths=TrialPaths(trial_dir=tmp_path),
+            task_env_config=EnvironmentConfig(),
+            mounts=[{"type": "bind", "source": str(tmp_path), "target": "/mnt"}],
+        )
+
+
+async def test_get_access_token_caches_refreshes_serializes_and_validates(
+    running_environment, monkeypatch
+):
+    from datetime import datetime, timedelta, timezone
+
+    environment = running_environment
+    environment._access_token = ""
+    environment._token_expires_at = 0.0
+
+    now = datetime.now(timezone.utc)
+    future = (now + timedelta(minutes=10)).isoformat()
+    expiring = (now + timedelta(seconds=10)).isoformat()
+    calls = 0
+
+    def acquire(_request):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return Mock(Token="tok-1", ExpiresAt=expiring)
+        return Mock(Token=f"tok-{calls}", ExpiresAt=future)
+
+    environment._ags.AcquireSandboxInstanceToken.side_effect = acquire
+
+    # First call returns a token expiring in 10s (<30s buffer), so next call refreshes.
+    assert await environment._get_access_token() == "tok-1"
+    assert await environment._get_access_token() == "tok-2"
+    # Second token has 10m left, so subsequent calls reuse cache.
+    assert await environment._get_access_token() == "tok-2"
+    assert calls == 2
+
+    # Concurrent refreshes serialize behind _token_lock so only one SDK call runs.
+    environment._access_token = ""
+    environment._token_expires_at = 0.0
+    release = asyncio.Event()
+    entered = asyncio.Event()
+    concurrent_calls = 0
+
+    async def slow_to_thread(fn, req):
+        nonlocal concurrent_calls
+        concurrent_calls += 1
+        entered.set()
+        await release.wait()
+        return fn(req)
+
+    monkeypatch.setattr("harbor_ags.environment.asyncio.to_thread", slow_to_thread)
+    t1 = asyncio.create_task(environment._get_access_token())
+    await entered.wait()
+    t2 = asyncio.create_task(environment._get_access_token())
+    await asyncio.sleep(0)
+    release.set()
+    tok_a, tok_b = await asyncio.gather(t1, t2)
+    assert tok_a == tok_b == "tok-3"
+    assert concurrent_calls == 1
+
+    # Missing Token or ExpiresAt fails loudly.
+    monkeypatch.undo()
+    environment._access_token = ""
+    environment._token_expires_at = 0.0
+    environment._ags.AcquireSandboxInstanceToken.side_effect = [
+        Mock(Token="", ExpiresAt=future),
+        Mock(Token="tok-no-exp", ExpiresAt=""),
+    ]
+    with pytest.raises(RuntimeError, match="access token"):
+        await environment._get_access_token()
+    with pytest.raises(RuntimeError, match="token expiration"):
+        await environment._get_access_token()
+
+
+async def test_build_image_reuses_cache_and_serializes_concurrent_builds(
+    monkeypatch, tmp_path
+):
+    dockerfile = tmp_path / "Dockerfile"
+    dockerfile.write_text("FROM ubuntu:24.04\n")
+    tag = "registry.example.com/team/image:harbor-concurrent"
+    digest = "sha256:" + "b" * 64
+    pushed: set[str] = set()
+    builds = 0
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def fake_docker(*args: str, check: bool = True) -> bool:
+        nonlocal builds
+        if args[:2] == ("imagetools", "inspect"):
+            return args[2] in pushed
+        assert args[0] == "build"
+        builds += 1
+        started.set()
+        await release.wait()
+        Path(args[args.index("--metadata-file") + 1]).write_text(
+            json.dumps({"containerimage.digest": digest})
+        )
+        pushed.add(tag)
+        return True
+
+    monkeypatch.setattr("harbor_ags.image._docker", fake_docker)
+    first = asyncio.create_task(
+        build_image(context=tmp_path, dockerfile=dockerfile, tag=tag, force_build=False)
+    )
+    await started.wait()
+    second = asyncio.create_task(
+        build_image(context=tmp_path, dockerfile=dockerfile, tag=tag, force_build=False)
+    )
+    await asyncio.sleep(0)
+    release.set()
+    res1, res2 = await asyncio.gather(first, second)
+    assert builds == 1
+    assert res1 == f"{tag}@{digest}"
+    assert res2 == tag
+
+
+async def test_docker_helper_handles_missing_binary_failure_and_cancellation(
+    monkeypatch,
+):
+    async def missing_exec(*_args, **_kwargs):
+        raise FileNotFoundError("docker")
+
+    monkeypatch.setattr("harbor_ags.image.asyncio.create_subprocess_exec", missing_exec)
+    with pytest.raises(SandboxBuildFailedError, match="Docker with Buildx"):
+        await _docker("version")
+
+    failing_proc = Mock(returncode=1, wait=AsyncMock(return_value=1))
+    monkeypatch.setattr(
+        "harbor_ags.image.asyncio.create_subprocess_exec",
+        AsyncMock(return_value=failing_proc),
+    )
+    assert await _docker("imagetools", "inspect", "img:v1", check=False) is False
+    with pytest.raises(SandboxBuildFailedError, match="exited with status 1"):
+        await _docker("build", ".")
+
+    killed = False
+    entered = asyncio.Event()
+    release = asyncio.Event()
+
+    class HangingProc:
+        returncode = None
+
+        def kill(self) -> None:
+            nonlocal killed
+            killed = True
+            self.returncode = -9
+            release.set()
+
+        async def wait(self) -> int:
+            entered.set()
+            await release.wait()
+            return self.returncode or 0
+
+    proc = HangingProc()
+    monkeypatch.setattr(
+        "harbor_ags.image.asyncio.create_subprocess_exec",
+        AsyncMock(return_value=proc),
+    )
+    task = asyncio.create_task(_docker("build", "."))
+    await entered.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert killed is True

@@ -68,14 +68,41 @@ COMPOSE_FILES = (
 class AGSOptions(EnvironmentOptions):
     """User-facing kwargs for Tencent Cloud Agent Runtime sandboxes."""
 
-    tool: str | None = None
-    registry_repository: str | None = None
-    image_registry_type: Literal["personal", "enterprise", "custom"] = "personal"
-    envd_image: str | None = None
-    envd_image_registry_type: Literal["personal", "enterprise"] = "personal"
-    user: str | int | None = None
-    sandbox_timeout_sec: int = Field(default=3600, ge=300, le=86400)
-    request_timeout_sec: int = Field(default=120, ge=2)
+    tool: str | None = Field(
+        default=None,
+        description="AGS custom tool name or sdt-... ID (defaults to AGS_TOOL).",
+    )
+    registry_repository: str | None = Field(
+        default=None,
+        description="Container registry/repository without a tag for Dockerfile builds (defaults to AGS_REGISTRY_REPOSITORY).",
+    )
+    image_registry_type: Literal["personal", "enterprise", "custom"] = Field(
+        default="personal",
+        description="Registry type for the task image: personal, enterprise, or custom.",
+    )
+    envd_image: str | None = Field(
+        default=None,
+        description="Image reference with tag or digest for the read-only envd 0.5.14-oci Image Volume (defaults to AGS_ENVD_IMAGE).",
+    )
+    envd_image_registry_type: Literal["personal", "enterprise"] = Field(
+        default="personal",
+        description="Registry type for the envd Image Volume: personal or enterprise.",
+    )
+    user: str | int | None = Field(
+        default=None,
+        description="Optional command user override: username or numeric UID in /etc/passwd (defaults to the image OCI user; group specifiers like user:group are unsupported).",
+    )
+    sandbox_timeout_sec: int = Field(
+        default=3600,
+        ge=300,
+        le=86400,
+        description="Sandbox instance lifetime in seconds (range: 300-86400).",
+    )
+    request_timeout_sec: int = Field(
+        default=120,
+        ge=2,
+        description="Cloud API and envd idle request timeout in seconds (minimum: 2).",
+    )
 
     @field_validator("user", mode="before")
     @classmethod
@@ -84,6 +111,11 @@ class AGSOptions(EnvironmentOptions):
             raise ValueError("user must be a username or UID, not a boolean.")
         if isinstance(value, str):
             value = value.strip()
+            if ":" in value:
+                raise ValueError(
+                    "AGS envd supports a username or numeric UID only; "
+                    "group specifiers (user:group or uid:gid) are not supported."
+                )
             return value or None
         if isinstance(value, int) and value < 0:
             raise ValueError("user UID must be non-negative.")
@@ -553,6 +585,11 @@ class AGSEnvironment(BaseEnvironment):
             user = user.strip()
             if not user:
                 return None
+            if ":" in user:
+                raise ValueError(
+                    "AGS envd supports a username or numeric UID only; "
+                    "group specifiers (user:group or uid:gid) are not supported."
+                )
             if not user.isdigit():
                 return user
             uid = int(user)
