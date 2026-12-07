@@ -47,6 +47,23 @@ def split_list(value: str) -> list[str]:
     return [part for part in (item.strip() for item in value.split(",")) if part]
 
 
+def role_arn() -> str:
+    """AGS assumes this role to pull the image.
+
+    It is required whenever ImageRegistryType is personal or enterprise, which
+    includes the default code interpreter image.
+    """
+    value = env("ROLE_ARN")
+    if value and "<" not in value and not value.startswith("your_"):
+        return value
+    if IMAGE_REGISTRY_TYPE in ("personal", "enterprise"):
+        raise SystemExit(
+            f"ROLE_ARN is required for ImageRegistryType={IMAGE_REGISTRY_TYPE}. "
+            "Create a role that lets AGS pull the image and set ROLE_ARN (see .env.example)."
+        )
+    return ""
+
+
 def resources(storage: str) -> dict[str, str]:
     """The system disk lives in Resources.Storage next to CPU and Memory."""
     return {"CPU": CPU, "Memory": MEMORY, "Storage": storage}
@@ -55,6 +72,11 @@ def resources(storage: str) -> dict[str, str]:
 def describe_tool(client, tool_id: str) -> dict:
     resp = call(client, "DescribeSandboxToolList", {"ToolIds": [tool_id]})
     return (resp.get("SandboxToolSet") or [{}])[0]
+
+
+def storage_of(config: dict | None) -> str:
+    """Resources.Storage of a Tool or sandbox configuration."""
+    return ((config or {}).get("Resources") or {}).get("Storage", "")
 
 
 def create_tool(client) -> str:
@@ -89,9 +111,9 @@ def create_tool(client) -> str:
         "CustomConfiguration": custom_config,
         "ClientToken": str(uuid.uuid4()),
     }
-    role_arn = env("ROLE_ARN")
-    if role_arn:
-        params["RoleArn"] = role_arn
+    role = role_arn()
+    if role:
+        params["RoleArn"] = role
 
     tool_id = call(client, "CreateSandboxTool", params)["ToolId"]
     print(f"Created SandboxTool {name}: {tool_id}")
@@ -105,15 +127,15 @@ def create_tool(client) -> str:
         timeout_seconds=900,
         detail=lambda: describe_tool(client, tool_id).get("StatusReason", ""),
     )
-    declared = ((describe_tool(client, tool_id).get("CustomConfiguration") or {}).get("Resources") or {})
-    print(f"Tool reports Resources.Storage = {declared.get('Storage', '')}")
+    tool = describe_tool(client, tool_id)
+    print(f"Tool reports Resources.Storage = {storage_of(tool.get('CustomConfiguration'))}")
     return tool_id
 
 
 def instance_storage(client, instance_id: str) -> str:
     resp = call(client, "DescribeSandboxInstanceList", {"InstanceIds": [instance_id]})
     instance = (resp.get("InstanceSet") or [{}])[0]
-    return ((instance.get("CustomConfiguration") or {}).get("Resources") or {}).get("Storage", "")
+    return storage_of(instance.get("CustomConfiguration"))
 
 
 def start_instance(client, tool_id: str, storage: str | None) -> tuple[str, str]:
@@ -175,7 +197,14 @@ def main() -> int:
     widths = [max(len(str(row[i])) for row in table) + 2 for i in range(len(table[0]))]
     print()
     for row in table:
-        print("".join(str(cell).ljust(width) for cell, width in zip(row, widths)).rstrip())
+        line = "".join(str(cell).ljust(width) for cell, width in zip(row, widths, strict=True))
+        print(line.rstrip())
+
+    # The override applies to that sandbox only: the Tool must be unchanged.
+    tool_declared = storage_of(describe_tool(client, tool_id).get("CustomConfiguration"))
+    if tool_declared != TOOL_DISK:
+        print(f"ERROR: the Tool now declares {tool_declared}, expected {TOOL_DISK}")
+        return 1
 
     wrong = [row for row in rows if row[2] != row[3]]
     if wrong:

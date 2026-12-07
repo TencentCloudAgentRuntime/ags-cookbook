@@ -16,20 +16,18 @@
 
 ## 快速开始
 
-`system-disk` 只需要腾讯云 API 密钥：
+两个示例都需要腾讯云 API 密钥，以及 AGS 拉取镜像时扮演的角色 `ROLE_ARN`；`agentcbs-volume` 还需要数据面的 AGS API Key。
 
 ```bash
 cd system-disk
-cp .env.example .env    # 填写凭证
+cp .env.example .env    # 填写凭证与 ROLE_ARN
 make run
 make cleanup
 ```
 
-`agentcbs-volume` 还需要数据面的 AGS API Key，以及 AGS 拉取镜像时扮演的角色：
-
 ```bash
 cd agentcbs-volume
-cp .env.example .env    # 填写凭证
+cp .env.example .env    # 另需填写 E2B_API_KEY
 make run
 make cleanup
 ```

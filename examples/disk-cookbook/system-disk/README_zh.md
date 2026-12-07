@@ -16,7 +16,7 @@ SandboxTool  CustomConfiguration.Resources.Storage = 50Gi
 1. 创建一个 `custom` 类型的沙箱工具，`Resources.Storage=50Gi`，等待状态变为 `ACTIVE`。
 2. 启动一个不传 `CustomConfiguration` 的沙箱，它沿用工具声明的 50Gi。
 3. 再启动一个 `Resources.Storage=128Gi` 的沙箱，本次启动的声明覆盖工具声明，工具本身仍然是 50Gi。
-4. 输出两个沙箱实际生效的系统盘大小；如果与声明值不一致，脚本以非 0 退出。
+4. 输出两个沙箱实际生效的系统盘大小，并回读工具声明；任一处与声明值不一致时，脚本以非 0 退出。
 
 工具和两个沙箱会保留，方便你在控制台查看。用完执行 `make cleanup` 清理。
 
@@ -26,7 +26,9 @@ SandboxTool  CustomConfiguration.Resources.Storage = 50Gi
 - 在目标地域已开通 AGS。
 - 腾讯云 API 密钥，且该身份有权调用 `CreateSandboxTool`、`DescribeSandboxToolList`、`StartSandboxInstance`、`DescribeSandboxInstanceList`、`StopSandboxInstance`、`DeleteSandboxTool`。
 
-示例默认使用公共的 code interpreter 镜像，不需要自己构建镜像。要验证自己的镜像，设置 `IMAGE` 及相关变量即可；如果账号拉取镜像需要角色，请设置 `ROLE_ARN`。
+示例默认使用公共的 code interpreter 镜像，不需要自己构建镜像。要验证自己的镜像，设置 `IMAGE` 及相关变量即可。
+
+`ROLE_ARN` 为必填：当 `ImageRegistryType` 为 `personal` 或 `enterprise`（默认镜像即属于此类）时，AGS 需要扮演该角色拉取镜像。按[创建自定义沙箱](https://cloud.tencent.com/document/product/1814/129691)的说明创建：一个具备镜像拉取权限的 Agent Runtime 服务角色，并给调用方授予该角色的 `cam:PassRole`。
 
 ## 环境变量
 
@@ -36,7 +38,7 @@ SandboxTool  CustomConfiguration.Resources.Storage = 50Gi
 |---|---|---|---|
 | `TENCENTCLOUD_SECRET_ID` / `TENCENTCLOUD_SECRET_KEY` | 是 | – | [访问密钥](https://console.cloud.tencent.com/cam/capi) |
 | `TENCENTCLOUD_REGION` | 否 | `ap-guangzhou` | AGS 地域 |
-| `ROLE_ARN` | 否 | – | AGS 拉取镜像时扮演的角色。镜像非公开可读时才需要 |
+| `ROLE_ARN` | 是（`IMAGE_REGISTRY_TYPE=custom` 时可不填） | – | AGS 拉取镜像时扮演的角色 |
 | `IMAGE` | 否 | `ccr.ccs.tencentyun.com/ags-image/sandbox-code:latest` | 沙箱镜像 |
 | `IMAGE_REGISTRY_TYPE` | 否 | `personal` | `personal`（CCR）或 `enterprise`（TCR） |
 | `PORT` | 否 | `49999` | 镜像监听端口 |
@@ -101,10 +103,10 @@ df -h /
 
 ```text
 Filesystem      Size  Used Avail Use% Mounted on
-overlay          50G   24K   47G   1% /
+overlay2         49G   16M   47G   1% /
 ```
 
-`df` 显示的值会比声明值略小，因为文件系统本身要占用元数据并预留部分块，差几个百分点属正常现象。
+`df` 显示的值会比声明值略小，因为文件系统本身要占用元数据并预留部分块，差两三个百分点属正常现象。
 
 ## 可选规格与配额
 
@@ -120,19 +122,19 @@ overlay          50G   24K   47G   1% /
 
 ## API 请求
 
-创建工具时声明 50Gi。该工具下启动的沙箱如果不另外指定，系统盘就是 50Gi。
+`CreateSandboxTool` 请求体。工具声明 50Gi，该工具下启动的沙箱如果不另外指定，系统盘就是 50Gi；`custom` 类型工具的 `Command` 为必填。
 
 ```json
-POST / HTTP/1.1
-Action: CreateSandboxTool
-
 {
   "ToolName": "system-disk-demo",
   "ToolType": "custom",
   "NetworkConfiguration": { "NetworkMode": "PUBLIC" },
+  "RoleArn": "qcs::cam::uin/<your-uin>:roleName/<your-role-name>",
   "CustomConfiguration": {
     "Image": "ccr.ccs.tencentyun.com/ags-image/sandbox-code:latest",
     "ImageRegistryType": "personal",
+    "Command": ["/init"],
+    "Args": ["sleep", "infinity"],
     "Ports": [{ "Name": "http", "Port": 49999, "Protocol": "TCP" }],
     "Probe": {
       "HttpGet": { "Path": "/health", "Port": 49999, "Scheme": "HTTP" },
@@ -144,12 +146,9 @@ Action: CreateSandboxTool
 }
 ```
 
-启动沙箱时改成本次生效的 128Gi。`Resources` 是整体替换，所以 `CPU`、`Memory` 必须与 `Storage` 一起填写。
+`StartSandboxInstance` 请求体：本次沙箱使用 128Gi。`Resources` 是整体替换，所以 `CPU`、`Memory` 必须与 `Storage` 一起填写。
 
 ```json
-POST / HTTP/1.1
-Action: StartSandboxInstance
-
 {
   "ToolId": "sdt-fhvjpb4r",
   "Timeout": "30m",
@@ -169,7 +168,8 @@ Action: StartSandboxInstance
 | 不是可选规格 | `InvalidParameterValue` | `DiskSize must be one of: 1-100 (1Gi step), 105-300 (5Gi step), or 128/256, got "103Gi"` |
 | 单位写错 | `InvalidParameterValue` | `DiskSize must be one of: 1-100 (1Gi step), 105-300 (5Gi step), or 128/256, got "50G"` |
 | 启动时只传了 `Storage` | `InvalidParameter` | `Resources: CPU is required; Memory is required` |
-| 工具一直不是 `ACTIVE` | – | 工具进入 `FAILED`，`StatusReason` 会给出原因，通常是镜像拉取失败。检查 `IMAGE` / `IMAGE_REGISTRY_TYPE`，私有镜像需设置 `ROLE_ARN` |
+| 未设置 `ROLE_ARN` | `MissingParameter.RoleArn` | `RoleArn is required when ToolType is custom and CustomConfiguration.ImageRegistryType is one of [enterprise, personal]` |
+| 工具一直不是 `ACTIVE` | – | 工具进入 `FAILED`，`StatusReason` 会给出原因，通常是镜像拉取失败或角色没有拉取权限 |
 
 ## 清理
 

@@ -23,21 +23,20 @@ an AgentCBS volume for data that has to outlive it.
 
 ## Quick start
 
-`system-disk` only needs Tencent Cloud API credentials:
+Both examples need Tencent Cloud API credentials and a CAM role that AGS
+assumes to pull the sandbox image (`ROLE_ARN`). `agentcbs-volume` additionally
+needs an AGS API key for the data plane.
 
 ```bash
 cd system-disk
-cp .env.example .env    # fill in the credentials
+cp .env.example .env    # fill in the credentials and ROLE_ARN
 make run
 make cleanup
 ```
 
-`agentcbs-volume` additionally needs an AGS API key for the data plane and a
-role that AGS assumes to pull the image:
-
 ```bash
 cd agentcbs-volume
-cp .env.example .env    # fill in the credentials
+cp .env.example .env    # also set E2B_API_KEY
 make run
 make cleanup
 ```

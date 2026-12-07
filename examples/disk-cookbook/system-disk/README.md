@@ -20,8 +20,9 @@ Resolution order: **sandbox start request > SandboxTool > platform default**.
 2. Starts a sandbox without `CustomConfiguration`. It inherits the Tool size.
 3. Starts a second sandbox with `Resources.Storage=128Gi`. The start request
    wins for that sandbox; the Tool still declares 50Gi.
-4. Prints the size each sandbox runs with, as reported by the API, and exits
-   non-zero if a sandbox does not match what was declared.
+4. Prints the size each sandbox runs with, as reported by the API, re-reads the
+   Tool, and exits non-zero if either the sandbox size or the Tool declaration
+   does not match.
 
 The Tool and both sandboxes are kept so you can inspect them in the console.
 Run `make cleanup` when you are done.
@@ -37,7 +38,13 @@ Run `make cleanup` when you are done.
 
 The example uses the public code interpreter image by default, so no image
 build is needed. Set `IMAGE` and the related variables to run it against your
-own image. If your account needs a role to pull images, set `ROLE_ARN`.
+own image.
+
+`ROLE_ARN` is required: AGS assumes that role to pull the image whenever
+`ImageRegistryType` is `personal` or `enterprise`, which includes the default
+image. Create it as described in [Create a custom sandbox](https://cloud.tencent.com/document/product/1814/129691):
+a role for Agent Runtime with image pull permission, plus `cam:PassRole` on that
+role for the caller.
 
 ## Environment variables
 
@@ -47,7 +54,7 @@ Copy `.env.example` to `.env` and fill in the required values.
 |---|---|---|---|
 | `TENCENTCLOUD_SECRET_ID` / `TENCENTCLOUD_SECRET_KEY` | yes | – | [CAM API keys](https://console.cloud.tencent.com/cam/capi) |
 | `TENCENTCLOUD_REGION` | no | `ap-guangzhou` | AGS region |
-| `ROLE_ARN` | no | – | CAM role AGS assumes to pull the image. Only needed for images that are not publicly readable |
+| `ROLE_ARN` | yes, unless `IMAGE_REGISTRY_TYPE=custom` | – | CAM role AGS assumes to pull the image |
 | `IMAGE` | no | `ccr.ccs.tencentyun.com/ags-image/sandbox-code:latest` | Sandbox image |
 | `IMAGE_REGISTRY_TYPE` | no | `personal` | `personal` (CCR) or `enterprise` (TCR) |
 | `PORT` | no | `49999` | Port the image listens on |
@@ -118,12 +125,12 @@ df -h /
 
 ```text
 Filesystem      Size  Used Avail Use% Mounted on
-overlay          50G   24K   47G   1% /
+overlay2         49G   16M   47G   1% /
 ```
 
 The size reported by `df` is slightly smaller than the declared value because
-the filesystem keeps metadata and reserves blocks. A few percent difference is
-expected.
+the filesystem keeps metadata and reserves blocks. A difference of a couple of
+percent is expected.
 
 ## Supported sizes and quota
 
@@ -141,20 +148,21 @@ reports both the effective limit and the sizes that are available to you.
 
 ## API requests
 
-Create a Tool that declares 50Gi. Every sandbox of this Tool uses 50Gi unless a
-start request says otherwise.
+`CreateSandboxTool` request body. The Tool declares 50Gi, so every sandbox of
+this Tool uses 50Gi unless a start request says otherwise. `Command` is required
+for a custom Tool.
 
 ```json
-POST / HTTP/1.1
-Action: CreateSandboxTool
-
 {
   "ToolName": "system-disk-demo",
   "ToolType": "custom",
   "NetworkConfiguration": { "NetworkMode": "PUBLIC" },
+  "RoleArn": "qcs::cam::uin/<your-uin>:roleName/<your-role-name>",
   "CustomConfiguration": {
     "Image": "ccr.ccs.tencentyun.com/ags-image/sandbox-code:latest",
     "ImageRegistryType": "personal",
+    "Command": ["/init"],
+    "Args": ["sleep", "infinity"],
     "Ports": [{ "Name": "http", "Port": 49999, "Protocol": "TCP" }],
     "Probe": {
       "HttpGet": { "Path": "/health", "Port": 49999, "Scheme": "HTTP" },
@@ -166,13 +174,11 @@ Action: CreateSandboxTool
 }
 ```
 
-Start one sandbox with a different size. `Resources` is replaced as a whole, so
-`CPU` and `Memory` must be sent together with `Storage`.
+`StartSandboxInstance` request body for one sandbox with a different size.
+`Resources` is replaced as a whole, so `CPU` and `Memory` must be sent together
+with `Storage`.
 
 ```json
-POST / HTTP/1.1
-Action: StartSandboxInstance
-
 {
   "ToolId": "sdt-fhvjpb4r",
   "Timeout": "30m",
@@ -192,7 +198,8 @@ Omitting `CustomConfiguration` keeps the Tool configuration.
 | Not a supported size | `InvalidParameterValue` | `DiskSize must be one of: 1-100 (1Gi step), 105-300 (5Gi step), or 128/256, got "103Gi"` |
 | Wrong unit | `InvalidParameterValue` | `DiskSize must be one of: 1-100 (1Gi step), 105-300 (5Gi step), or 128/256, got "50G"` |
 | `Storage` sent at start without `CPU`/`Memory` | `InvalidParameter` | `Resources: CPU is required; Memory is required` |
-| Tool never becomes `ACTIVE` | – | The Tool entered `FAILED`; its `StatusReason` explains why, usually an image that cannot be pulled. Check `IMAGE` / `IMAGE_REGISTRY_TYPE` and set `ROLE_ARN` if the image is private |
+| `ROLE_ARN` not set | `MissingParameter.RoleArn` | `RoleArn is required when ToolType is custom and CustomConfiguration.ImageRegistryType is one of [enterprise, personal]` |
+| Tool never becomes `ACTIVE` | – | The Tool entered `FAILED`; its `StatusReason` explains why, usually an image that cannot be pulled or a role that cannot access it |
 
 ## Cleanup
 
