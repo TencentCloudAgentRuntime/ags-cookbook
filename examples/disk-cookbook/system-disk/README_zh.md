@@ -38,7 +38,7 @@ SandboxTool  CustomConfiguration.Resources.Storage = 50Gi
 |---|---|---|---|
 | `TENCENTCLOUD_SECRET_ID` / `TENCENTCLOUD_SECRET_KEY` | 是 | – | [访问密钥](https://console.cloud.tencent.com/cam/capi) |
 | `TENCENTCLOUD_REGION` | 否 | `ap-guangzhou` | AGS 地域 |
-| `ROLE_ARN` | 是（`IMAGE_REGISTRY_TYPE=custom` 时可不填） | – | AGS 拉取镜像时扮演的角色 |
+| `ROLE_ARN` | 是 | – | AGS 拉取镜像时扮演的角色。`IMAGE_REGISTRY_TYPE` 为 `personal` 或 `enterprise` 时必填 |
 | `IMAGE` | 否 | `ccr.ccs.tencentyun.com/ags-image/sandbox-code:latest` | 沙箱镜像 |
 | `IMAGE_REGISTRY_TYPE` | 否 | `personal` | `personal`（CCR）或 `enterprise`（TCR） |
 | `PORT` | 否 | `49999` | 镜像监听端口 |

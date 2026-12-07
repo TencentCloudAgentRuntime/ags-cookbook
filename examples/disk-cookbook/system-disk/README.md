@@ -54,7 +54,7 @@ Copy `.env.example` to `.env` and fill in the required values.
 |---|---|---|---|
 | `TENCENTCLOUD_SECRET_ID` / `TENCENTCLOUD_SECRET_KEY` | yes | – | [CAM API keys](https://console.cloud.tencent.com/cam/capi) |
 | `TENCENTCLOUD_REGION` | no | `ap-guangzhou` | AGS region |
-| `ROLE_ARN` | yes, unless `IMAGE_REGISTRY_TYPE=custom` | – | CAM role AGS assumes to pull the image |
+| `ROLE_ARN` | yes | – | CAM role AGS assumes to pull the image. Required while `IMAGE_REGISTRY_TYPE` is `personal` or `enterprise` |
 | `IMAGE` | no | `ccr.ccs.tencentyun.com/ags-image/sandbox-code:latest` | Sandbox image |
 | `IMAGE_REGISTRY_TYPE` | no | `personal` | `personal` (CCR) or `enterprise` (TCR) |
 | `PORT` | no | `49999` | Port the image listens on |
