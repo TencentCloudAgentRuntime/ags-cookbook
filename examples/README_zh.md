@@ -13,11 +13,11 @@
 ### 进阶
 
 - [`agent-registry-multi-agent`](./agent-registry-multi-agent/README_zh.md) —— 通过注册中心发现五个受治理的 A2A Agent，并由 DeepSeek Harness 调用
-- [`agentcbs-volume`](./agentcbs-volume/README_zh.md) —— 通过存储模板为 custom 代码解释器沙箱挂载 AgentCBS 持久化磁盘
 - [`agentway-cookbook`](./agentway-cookbook/README_zh.md) —— 面向 Tencent AGS 与 TKE 场景部署、运维和观测 AgentWay
 - `browser-agent` —— 基于 OpenAI-compatible LLM 的浏览器自动化 Agent
 - `data-analysis` —— 多 Context 数据工作流，生成多个产物
 - `deployment-cookbook` —— 使用 `agr` 管理 Deployment，从 httpbin 基础到长驻 Agent 工作区
+- [`disk-cookbook`](./disk-cookbook/README_zh.md) —— 沙箱存储：声明系统盘大小，以及用 AgentCBS 数据盘跨沙箱保留数据
 - [`session-cookbook`](./session-cookbook/README_zh.md) —— 云端 Session 持久化，以及按版本区分的 DSH/pi 多实例切换参考实现
 - `dind` —— 自启动 Docker-in-Docker Tool，并通过 Harbor Oracle 运行真实的 Terminal-Bench Compose 任务
 - `envd-oci-env` —— envd 作为 PID 1 时保留 OCI 镜像环境变量
@@ -27,7 +27,6 @@
 - `mobile-use` —— 在 AGS 中运行 Android / Appium 自动化
 - `openclaw-cookbook` —— 基于官方镜像在 AGS 中运行 OpenClaw，含本地管理界面与 COS 持久化
 - `shop-assistant` —— 浏览器购物流程自动化，支持无 Cookie 的 guest 模式
-- [`system-disk-size`](./system-disk-size/README_zh.md) —— 声明自定义沙箱的系统盘大小：创建工具时声明、启动沙箱时覆盖
 - `custom-image-go-sdk` —— Go 中的自定义镜像启动与数据面执行
 
 ### 重型 / 外部依赖
@@ -50,12 +49,12 @@
 | 示例 | 分类 | 主要技术栈 | 主命令 | 说明 |
 |---|---|---|---|---|
 | [`agent-registry-multi-agent`](./agent-registry-multi-agent/README_zh.md) | 进阶 | Node.js + A2A + MCP + DSH | `make run` 后执行 `make register` | 包含注册中心发现与协作视图 DSH 插件源码 |
-| [`agentcbs-volume`](./agentcbs-volume/README_zh.md) | 进阶 | Python + 代码解释器镜像 + AgentCBS 存储模板 | `make run` | 需要腾讯云 API 凭据和拉镜像用的 RoleArn，无需构建镜像 |
 | [`agentway-cookbook`](./agentway-cookbook/README_zh.md) | 进阶 | Kubernetes + Helm + Markdown | `make run` | AgentWay 在 Tencent AGS 与 TKE 上的场景化操作手册 |
 | `browser-agent` | 进阶 | Python + 浏览器沙箱 + LLM | `make run` | 需要 OpenAI-compatible LLM backend 环境变量 |
 | `custom-image-go-sdk` | 进阶 | Go | `make run` | 依赖 AGS 账号中的自定义工具 / 镜像配置 |
 | `data-analysis` | 进阶 | Python + 代码沙箱 | `make run` | 会生成多种图表与报告文件 |
 | `deployment-cookbook` | 进阶 | agr CLI + Markdown | 按场景 README 操作 | 涵盖部署、伸缩、生命周期、亲和性与长驻 Agent 工作区 |
+| [`disk-cookbook`](./disk-cookbook/README_zh.md) | 入门 | Python + AGS 云 API | 按 `system-disk` 或 `agentcbs-volume` 的 README 操作 | 系统盘：创建工具时声明、启动沙箱时覆盖；数据盘：通过存储模板挂载 AgentCBS 持久化磁盘 |
 | [`session-cookbook`](./session-cookbook/README_zh.md) | 进阶 | Docker + Node.js + Python | 按框架 README 操作 | 云端 Session 持久化，以及按版本区分的 DSH/pi 多实例切换参考实现 |
 | `dind` | 进阶 | Docker + Compose + envd + Harbor + agr | `make run` | 创建 DinD Tool，并通过 Harbor Oracle 运行真实的 Terminal-Bench Compose 任务 |
 | `envd-oci-env` | 进阶 | Bash + Docker + agr | `make run` | 复现并验证 envd 的 OCI 环境变量继承 |
@@ -69,7 +68,6 @@
 | `openclaw-cookbook` | 进阶 | Node.js + 自定义镜像 + COS | `make run` | 基于官方镜像在 AGS 中运行 OpenClaw；含本地管理界面 |
 | `osworld-ags` | 重型 | Python 3.12.12 + OSWorld overlay | `make setup` 后 `make run` | 需要外部 checkout 与模板 / 工具准备 |
 | `shop-assistant` | 进阶 | Python + 浏览器沙箱 | `make run` | 已支持无 Cookie 的 guest 模式 |
-| [`system-disk-size`](./system-disk-size/README_zh.md) | 入门 | Python + AGS 云 API | `make run` | 创建工具时声明系统盘，启动沙箱时可覆盖 |
 | `waa-ags` | 重型 | Python + Windows 沙箱 + LLM | `make setup` 后 `make run` | 需要额外 checkout WAA、WAA 兼容的 AGS sandbox 模板，以及 OpenAI 兼容的模型接入点 |
 
 [`dsh-awv-pelican`](https://github.com/TencentCloudAgentRuntime/agc-cookbook/blob/main/examples/dsh-awv-pelican/README_zh.md) 已迁至 AGC Cookbook。
