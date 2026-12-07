@@ -307,27 +307,47 @@ async def test_stop_sandbox_can_retry_cloud_failure(running_environment):
     assert environment._sandbox_id is None
 
 
-async def test_stop_sandbox_treats_already_stopped_as_idempotent(running_environment):
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Instance test-instance is in STOPPED state, only RUNNING instances can be stopped",
+        "Instance test-instance is in TERMINATED state",
+        "Instance test-instance is in DELETED state",
+        "Sandbox instance is already stopped",
+        "Stopped sandbox instance cannot be stopped",
+    ],
+)
+async def test_stop_sandbox_treats_already_stopped_as_idempotent(
+    running_environment, message
+):
     environment = running_environment
     environment._ags.StopSandboxInstance.side_effect = TencentCloudSDKException(
         "UnsupportedOperation.SandboxInstance",
-        "sandbox instance is in STOPPED state",
+        message,
     )
 
     await environment.stop(delete=True)
     assert environment._sandbox_id is None
 
 
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Instance test-instance is in STARTING state, only RUNNING instances can be stopped",
+        "Instance test-instance is in STOPPING state, only RUNNING instances can be stopped",
+        "Only RUNNING instances can be stopped",
+    ],
+)
 async def test_stop_sandbox_reraises_non_terminal_unsupported_operation(
-    running_environment,
+    running_environment, message
 ):
     environment = running_environment
     environment._ags.StopSandboxInstance.side_effect = TencentCloudSDKException(
         "UnsupportedOperation.SandboxInstance",
-        "sandbox instance is in STARTING state",
+        message,
     )
 
-    with pytest.raises(TencentCloudSDKException, match="STARTING"):
+    with pytest.raises(TencentCloudSDKException, match="UnsupportedOperation"):
         await environment.stop(delete=True)
     assert environment._sandbox_id == "test-instance"
 

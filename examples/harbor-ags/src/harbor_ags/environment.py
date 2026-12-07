@@ -51,6 +51,12 @@ IMAGE_REFERENCE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._:/@-]*")
 
 DOMAIN = re.compile(r"[a-zA-Z0-9](?:[a-zA-Z0-9.-]*[a-zA-Z0-9])?")
 REPOSITORY = re.compile(r"[a-z0-9.-]+(?::[0-9]+)?(?:/[a-z0-9._-]+)+")
+_TERMINAL_INSTANCE_STATE = re.compile(
+    r"\b(?:in\s+(?:stopped|terminated|deleted)\s+state|"
+    r"already\s+(?:stopped|terminated|deleted)|"
+    r"(?:stopped|terminated|deleted)\s+sandbox\s+instances?\s+cannot\s+be\s+stopped)\b",
+    re.IGNORECASE,
+)
 COMPOSE_FILES = (
     "docker-compose.yaml",
     "docker-compose.yml",
@@ -474,10 +480,7 @@ class AGSEnvironment(BaseEnvironment):
         if code in {"ResourceNotFound", "ResourceNotFound.SandboxInstance"}:
             return True
         if code == "UnsupportedOperation.SandboxInstance":
-            message = (exc.get_message() or "").upper()
-            return (
-                "STOPPED" in message or "TERMINATED" in message or "DELETED" in message
-            )
+            return bool(_TERMINAL_INSTANCE_STATE.search(exc.get_message() or ""))
         return False
 
     @override
