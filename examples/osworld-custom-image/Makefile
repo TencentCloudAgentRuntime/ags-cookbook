@@ -1,5 +1,5 @@
 SHELL := /bin/bash
-.PHONY: setup run quickstart copy build push custom claude snapshot smoke clean check
+.PHONY: setup run quickstart copy build push custom claude snapshot smoke stop clean check
 
 setup:
 	uv sync --frozen
@@ -22,6 +22,8 @@ snapshot:
 	uv run python scripts/demo.py snapshot
 smoke:
 	uv run python scripts/demo.py smoke
+stop:
+	uv run python scripts/demo.py stop
 clean:
 	uv run python scripts/demo.py clean
 check:

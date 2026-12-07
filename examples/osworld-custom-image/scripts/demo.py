@@ -96,6 +96,8 @@ class Demo:
         self.path.write_text(json.dumps(self.state, indent=2) + '\n')
 
     def tool(self) -> dict:
+        if not self.state.get('tool_id'):
+            raise RuntimeError('No Tool found in state. Run make quickstart or make custom first.')
         rows = self.api('DescribeSandboxToolList', ToolIds=[self.state['tool_id']], Limit=1).get('SandboxToolSet', [])
         if not rows:
             raise RuntimeError('Tool is missing. Run make clean before starting again.')
@@ -303,7 +305,7 @@ class Demo:
 def main():
     load_dotenv(ROOT / '.env', override=False)
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('action', choices=['quickstart', 'custom', 'copy', 'build', 'push', 'claude', 'snapshot', 'smoke', 'clean'])
+    p.add_argument('action', choices=['quickstart', 'custom', 'copy', 'build', 'push', 'claude', 'snapshot', 'smoke', 'stop', 'clean'])
     p.add_argument('--state-dir', type=Path)
     p.add_argument('--cold', action='store_true', help='Release validation only: disable the name trigger')
     args = p.parse_args()
@@ -333,20 +335,42 @@ def main():
             '-f', str(ROOT / 'Dockerfile.claude-code'), '-t', custom, str(ROOT)]
         subprocess.run(cmd, check=True)
         return
+    region = os.getenv('AGS_REGION', 'ap-guangzhou')
+    region_dir = ROOT / '.state' / region
     state_dir = args.state_dir
     if args.action in {'custom', 'claude'} and state_dir is None:
-        state_dir = ROOT / '.state' / os.getenv('AGS_REGION', 'ap-guangzhou') / 'claude'
+        state_dir = region_dir / 'claude'
     if args.action == 'smoke' and state_dir is None:
-        state_dir = ROOT / '.state' / ('smoke-' + uuid.uuid4().hex[:12])
+        state_dir = region_dir / ('smoke-' + uuid.uuid4().hex[:12])
     d = Demo(state_dir)
-    if args.action == 'clean':
-        d.clean()
-        # Also clean the companion Claude Code example when using default state.
+    if args.action == 'stop':
+        d.stop()
         if args.state_dir is None:
-            Demo(ROOT / '.state' / d.region / 'claude').clean()
+            Demo(region_dir / 'claude', region=d.region).stop()
+    elif args.action == 'clean':
+        d.clean()
+        # Also clean companion Claude Code and smoke states in the same region.
+        if args.state_dir is None:
+            Demo(region_dir / 'claude', region=d.region).clean()
+            for smoke_dir in sorted(region_dir.glob('smoke-*')):
+                if smoke_dir.is_dir():
+                    Demo(smoke_dir, region=d.region).clean()
     elif args.action == 'snapshot':
-        t = d.tool()
-        print(json.dumps({k: t.get(k) for k in ['ToolId', 'Status', 'SnapshotStatus', 'StatusReason']}, indent=2))
+        def summary(demo_obj: Demo) -> dict:
+            t = demo_obj.tool()
+            return {k: t.get(k) for k in ['ToolId', 'Status', 'SnapshotStatus', 'StatusReason']}
+
+        if args.state_dir is not None:
+            print(json.dumps(summary(d), indent=2))
+        else:
+            custom_demo = Demo(region_dir / 'claude', region=d.region)
+            entries = [(label, obj) for label, obj in [('quickstart', d), ('custom', custom_demo)] if obj.state.get('tool_id')]
+            if not entries:
+                raise RuntimeError('No Tool found in state. Run make quickstart or make custom first.')
+            if len(entries) == 1:
+                print(json.dumps(summary(entries[0][1]), indent=2))
+            else:
+                print(json.dumps({label: summary(obj) for label, obj in entries}, indent=2))
     elif args.action == 'claude':
         d.claude()
         d.preview()

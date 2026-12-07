@@ -254,3 +254,81 @@ def test_expired_instance_is_replaced_with_new_start_token(tmp_path):
     d.api = api
     d.start()
     assert d.state['instance_id'] == 'new'
+
+
+def test_snapshot_handles_custom_only_and_both_states(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(demo, 'ROOT', tmp_path)
+    monkeypatch.setattr(demo, 'load_dotenv', lambda *a, **kw: None)
+    monkeypatch.setenv('AGS_REGION', 'ap-guangzhou')
+    region_dir = tmp_path / '.state' / 'ap-guangzhou'
+    (region_dir / 'claude').mkdir(parents=True)
+    (region_dir / 'claude' / 'state.json').write_text('{"tool_id": "tool-custom"}\n')
+
+    class Stub:
+        def __init__(self, state_dir=None, region=None):
+            path = (state_dir or region_dir) / 'state.json'
+            self.region = region or 'ap-guangzhou'
+            self.state = demo.json.loads(path.read_text()) if path.exists() else {}
+
+        def tool(self):
+            return {'ToolId': self.state['tool_id'], 'Status': 'ACTIVE',
+                    'SnapshotStatus': 'READY', 'StatusReason': ''}
+
+    monkeypatch.setattr(demo, 'Demo', Stub)
+    monkeypatch.setattr('sys.argv', ['demo.py', 'snapshot'])
+    demo.main()
+    single = demo.json.loads(capsys.readouterr().out)
+    assert single['ToolId'] == 'tool-custom'
+
+    (region_dir / 'state.json').write_text('{"tool_id": "tool-quick"}\n')
+    demo.main()
+    both = demo.json.loads(capsys.readouterr().out)
+    assert both['quickstart']['ToolId'] == 'tool-quick'
+    assert both['custom']['ToolId'] == 'tool-custom'
+
+
+def test_clean_removes_quickstart_custom_and_smoke_states(tmp_path, monkeypatch):
+    monkeypatch.setattr(demo, 'ROOT', tmp_path)
+    monkeypatch.setattr(demo, 'load_dotenv', lambda *a, **kw: None)
+    monkeypatch.setenv('AGS_REGION', 'ap-guangzhou')
+    region_dir = tmp_path / '.state' / 'ap-guangzhou'
+    (region_dir / 'claude').mkdir(parents=True)
+    (region_dir / 'smoke-abc123').mkdir(parents=True)
+    cleaned = []
+
+    class Stub:
+        def __init__(self, state_dir=None, region=None):
+            self.region = region or 'ap-guangzhou'
+            self.state_dir = state_dir or region_dir
+
+        def clean(self):
+            cleaned.append(self.state_dir)
+
+    monkeypatch.setattr(demo, 'Demo', Stub)
+    monkeypatch.setattr('sys.argv', ['demo.py', 'clean'])
+    demo.main()
+    assert cleaned == [region_dir, region_dir / 'claude', region_dir / 'smoke-abc123']
+
+
+def test_stop_action_stops_instances_without_deleting_tools(tmp_path, monkeypatch):
+    monkeypatch.setattr(demo, 'ROOT', tmp_path)
+    monkeypatch.setattr(demo, 'load_dotenv', lambda *a, **kw: None)
+    monkeypatch.setenv('AGS_REGION', 'ap-guangzhou')
+    region_dir = tmp_path / '.state' / 'ap-guangzhou'
+    stopped = []
+
+    class Stub:
+        def __init__(self, state_dir=None, region=None):
+            self.region = region or 'ap-guangzhou'
+            self.state_dir = state_dir or region_dir
+
+        def stop(self):
+            stopped.append(self.state_dir)
+
+        def clean(self):
+            pytest.fail('stop must not delete tools')
+
+    monkeypatch.setattr(demo, 'Demo', Stub)
+    monkeypatch.setattr('sys.argv', ['demo.py', 'stop'])
+    demo.main()
+    assert stopped == [region_dir, region_dir / 'claude']
