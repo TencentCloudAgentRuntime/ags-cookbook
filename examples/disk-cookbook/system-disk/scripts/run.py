@@ -31,6 +31,9 @@ IMAGE = env("IMAGE", DEFAULT_IMAGE)
 IMAGE_REGISTRY_TYPE = env("IMAGE_REGISTRY_TYPE", "personal")  # personal (CCR) or enterprise (TCR)
 PORT = int(env("PORT", "49999"))
 PROBE_PATH = env("PROBE_PATH", "/health")
+# A custom Tool requires Command; these are the defaults of the code image.
+COMMAND = env("COMMAND", "/init")
+ARGS = env("ARGS", "sleep,infinity")
 CPU = env("CPU", "2")
 MEMORY = env("MEMORY", "2Gi")
 
@@ -39,10 +42,9 @@ INSTANCE_DISK = env("INSTANCE_DISK", "128Gi")  # declared on one sandbox start
 TIMEOUT = env("INSTANCE_TIMEOUT", "30m")
 
 
-def split_list(name: str) -> list[str]:
-    """COMMAND/ARGS are comma separated; empty means "keep the image default"."""
-    raw = env(name)
-    return [part for part in (item.strip() for item in raw.split(",")) if part]
+def split_list(value: str) -> list[str]:
+    """COMMAND/ARGS are comma separated."""
+    return [part for part in (item.strip() for item in value.split(",")) if part]
 
 
 def resources(storage: str) -> dict[str, str]:
@@ -71,10 +73,9 @@ def create_tool(client) -> str:
         # The size declared here is the default for every sandbox of this Tool.
         "Resources": resources(TOOL_DISK),
     }
-    command = split_list("COMMAND")
-    if command:
-        custom_config["Command"] = command
-    args = split_list("ARGS")
+    # Command is required for a custom Tool; Args is optional.
+    custom_config["Command"] = split_list(COMMAND)
+    args = split_list(ARGS)
     if args:
         custom_config["Args"] = args
 
@@ -169,15 +170,12 @@ def main() -> int:
         rows.append((title, instance_id, storage or TOOL_DISK, to_gib(reported)))
         write_state(f"instance_{len(rows)}", instance_id)
 
-    print(
-        "\n"
-        + "scenario".ljust(34)
-        + "sandbox".ljust(40)
-        + "declared".ljust(9)
-        + "effective"
-    )
-    for title, instance_id, declared, effective in rows:
-        print(title.ljust(34) + instance_id.ljust(40) + declared.ljust(9) + effective)
+    # Sandbox IDs are long, so size the columns from the data instead of guessing.
+    table = [("scenario", "sandbox", "declared", "effective"), *rows]
+    widths = [max(len(str(row[i])) for row in table) + 2 for i in range(len(table[0]))]
+    print()
+    for row in table:
+        print("".join(str(cell).ljust(width) for cell, width in zip(row, widths)).rstrip())
 
     wrong = [row for row in rows if row[2] != row[3]]
     if wrong:

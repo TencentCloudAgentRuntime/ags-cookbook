@@ -52,7 +52,7 @@ Copy `.env.example` to `.env` and fill in the required values.
 | `IMAGE_REGISTRY_TYPE` | no | `personal` | `personal` (CCR) or `enterprise` (TCR) |
 | `PORT` | no | `49999` | Port the image listens on |
 | `PROBE_PATH` | no | `/health` | HTTP readiness probe path on that port |
-| `COMMAND` / `ARGS` | no | `/init`, `sleep,infinity` | Comma separated; empty keeps the image default |
+| `COMMAND` / `ARGS` | no | `/init`, `sleep,infinity` | Comma separated. `Command` is required for a `custom` Tool; set both to match your own image |
 | `CPU` / `MEMORY` | no | `2`, `2Gi` | Sandbox CPU and memory |
 | `TOOL_DISK` | no | `50Gi` | System disk declared on the Tool |
 | `INSTANCE_DISK` | no | `128Gi` | System disk declared on one sandbox start |
@@ -85,20 +85,20 @@ python3 scripts/cleanup.py
 ## Expected output
 
 ```text
-Created SandboxTool system-disk-1207112255: sdt-fhvjpb4r
+Created SandboxTool system-disk-1207112829: sdt-ruk0x3rf
 tool status: CREATING
 tool status: ACTIVE
 Tool reports Resources.Storage = 50Gi
-Started sandbox ssi-2kq7m4x9d1p8a3v
-sandbox ssi-2kq7m4x9d1p8a3v status: STARTING
-sandbox ssi-2kq7m4x9d1p8a3v status: RUNNING
-Started sandbox ssi-8vt3c6b0r5n2m7q
-sandbox ssi-8vt3c6b0r5n2m7q status: STARTING
-sandbox ssi-8vt3c6b0r5n2m7q status: RUNNING
+Started sandbox jj5dudh7pjc2fe27vpygoiw6bzlrxyomelopxqiz
+sandbox jj5dudh7pjc2fe27vpygoiw6bzlrxyomelopxqiz status: STARTING
+sandbox jj5dudh7pjc2fe27vpygoiw6bzlrxyomelopxqiz status: RUNNING
+Started sandbox gdxkmrisy5qppmksodrz7seys632nttjoq6keloz
+sandbox gdxkmrisy5qppmksodrz7seys632nttjoq6keloz status: STARTING
+sandbox gdxkmrisy5qppmksodrz7seys632nttjoq6keloz status: RUNNING
 
-scenario                          sandbox                                 declared effective
-inherit the Tool                  ssi-2kq7m4x9d1p8a3v                     50Gi     50Gi
-override at start (128Gi)         ssi-8vt3c6b0r5n2m7q                     128Gi    128Gi
+scenario                   sandbox                                   declared  effective
+inherit the Tool           jj5dudh7pjc2fe27vpygoiw6bzlrxyomelopxqiz  50Gi      50Gi
+override at start (128Gi)  gdxkmrisy5qppmksodrz7seys632nttjoq6keloz  128Gi     128Gi
 
 Both sandboxes run with the declared sizes. The Tool still declares 50Gi; the 128Gi sandbox does not change it.
 Run `make cleanup` to stop the sandboxes and delete the Tool.

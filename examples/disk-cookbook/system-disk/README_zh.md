@@ -41,7 +41,7 @@ SandboxTool  CustomConfiguration.Resources.Storage = 50Gi
 | `IMAGE_REGISTRY_TYPE` | 否 | `personal` | `personal`（CCR）或 `enterprise`（TCR） |
 | `PORT` | 否 | `49999` | 镜像监听端口 |
 | `PROBE_PATH` | 否 | `/health` | 该端口上的就绪探针路径 |
-| `COMMAND` / `ARGS` | 否 | `/init`、`sleep,infinity` | 逗号分隔；留空则使用镜像自带默认值 |
+| `COMMAND` / `ARGS` | 否 | `/init`、`sleep,infinity` | 逗号分隔。`custom` 类型工具的 `Command` 为必填；使用自有镜像时一并调整 |
 | `CPU` / `MEMORY` | 否 | `2`、`2Gi` | 沙箱 CPU 与内存 |
 | `TOOL_DISK` | 否 | `50Gi` | 创建工具时声明的系统盘 |
 | `INSTANCE_DISK` | 否 | `128Gi` | 启动沙箱时声明的系统盘 |
@@ -70,20 +70,20 @@ python3 scripts/cleanup.py
 ## 预期输出
 
 ```text
-Created SandboxTool system-disk-1207112255: sdt-fhvjpb4r
+Created SandboxTool system-disk-1207112829: sdt-ruk0x3rf
 tool status: CREATING
 tool status: ACTIVE
 Tool reports Resources.Storage = 50Gi
-Started sandbox ssi-2kq7m4x9d1p8a3v
-sandbox ssi-2kq7m4x9d1p8a3v status: STARTING
-sandbox ssi-2kq7m4x9d1p8a3v status: RUNNING
-Started sandbox ssi-8vt3c6b0r5n2m7q
-sandbox ssi-8vt3c6b0r5n2m7q status: STARTING
-sandbox ssi-8vt3c6b0r5n2m7q status: RUNNING
+Started sandbox jj5dudh7pjc2fe27vpygoiw6bzlrxyomelopxqiz
+sandbox jj5dudh7pjc2fe27vpygoiw6bzlrxyomelopxqiz status: STARTING
+sandbox jj5dudh7pjc2fe27vpygoiw6bzlrxyomelopxqiz status: RUNNING
+Started sandbox gdxkmrisy5qppmksodrz7seys632nttjoq6keloz
+sandbox gdxkmrisy5qppmksodrz7seys632nttjoq6keloz status: STARTING
+sandbox gdxkmrisy5qppmksodrz7seys632nttjoq6keloz status: RUNNING
 
-scenario                          sandbox                                 declared effective
-inherit the Tool                  ssi-2kq7m4x9d1p8a3v                     50Gi     50Gi
-override at start (128Gi)         ssi-8vt3c6b0r5n2m7q                     128Gi    128Gi
+scenario                   sandbox                                   declared  effective
+inherit the Tool           jj5dudh7pjc2fe27vpygoiw6bzlrxyomelopxqiz  50Gi      50Gi
+override at start (128Gi)  gdxkmrisy5qppmksodrz7seys632nttjoq6keloz  128Gi     128Gi
 
 Both sandboxes run with the declared sizes. The Tool still declares 50Gi; the 128Gi sandbox does not change it.
 Run `make cleanup` to stop the sandboxes and delete the Tool.
