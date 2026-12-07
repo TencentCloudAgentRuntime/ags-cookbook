@@ -46,4 +46,6 @@ make cleanup
 
 Both examples accept larger or smaller disks through environment variables
 (`TOOL_DISK` / `INSTANCE_DISK` for the system disk, `VOLUME_CAPACITY` for the
-volume); see each README for the supported sizes and the account quota.
+volume); see each README for the supported sizes and the account quota. A new
+account allows 20Gi per disk, and both examples default to sizes within that
+limit, so they run as is.

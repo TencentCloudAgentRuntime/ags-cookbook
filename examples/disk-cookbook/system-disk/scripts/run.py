@@ -37,8 +37,8 @@ ARGS = env("ARGS", "sleep,infinity")
 CPU = env("CPU", "2")
 MEMORY = env("MEMORY", "2Gi")
 
-TOOL_DISK = env("TOOL_DISK", "50Gi")  # declared on the Tool
-INSTANCE_DISK = env("INSTANCE_DISK", "128Gi")  # declared on one sandbox start
+TOOL_DISK = env("TOOL_DISK", "10Gi")  # declared on the Tool
+INSTANCE_DISK = env("INSTANCE_DISK", "20Gi")  # declared on one sandbox start
 TIMEOUT = env("INSTANCE_TIMEOUT", "30m")
 
 
@@ -171,7 +171,7 @@ def start_instance(client, tool_id: str, storage: str | None) -> tuple[str, str]
 
 
 def to_gib(value: str) -> str:
-    """The API reports the effective size in MiB, for example 51200Mi for 50Gi."""
+    """The API reports the effective size in MiB, for example 20480Mi for 20Gi."""
     if value.endswith("Mi"):
         mib = int(value[:-2])
         return f"{mib / 1024:g}Gi"

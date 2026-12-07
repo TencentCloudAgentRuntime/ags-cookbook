@@ -34,4 +34,4 @@ make run
 make cleanup
 ```
 
-两个示例都可以通过环境变量调整容量（系统盘用 `TOOL_DISK` / `INSTANCE_DISK`，数据盘用 `VOLUME_CAPACITY`）；可选规格与账号配额见各自的 README。
+两个示例都可以通过环境变量调整容量（系统盘用 `TOOL_DISK` / `INSTANCE_DISK`，数据盘用 `VOLUME_CAPACITY`）；可选规格与账号配额见各自的 README。新账号每块盘上限为 20Gi，两个示例的默认容量都在该上限之内，因此可以直接运行。

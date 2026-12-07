@@ -5,21 +5,21 @@ A `custom` sandbox has a system disk: the writable root filesystem mounted at
 happens when both are set.
 
 ```text
-SandboxTool  CustomConfiguration.Resources.Storage = 50Gi
+SandboxTool  CustomConfiguration.Resources.Storage = 10Gi
    │
-   ├─ StartSandboxInstance  (no CustomConfiguration)      → 50Gi   (inherits the Tool)
-   └─ StartSandboxInstance  Resources.Storage = 128Gi     → 128Gi  (this sandbox only)
+   ├─ StartSandboxInstance  (no CustomConfiguration)      → 10Gi   (inherits the Tool)
+   └─ StartSandboxInstance  Resources.Storage = 20Gi      → 20Gi   (this sandbox only)
 ```
 
 Resolution order: **sandbox start request > SandboxTool > platform default**.
 
 ## What the example does
 
-1. Creates a `custom` SandboxTool with `Resources.Storage=50Gi` and waits until
+1. Creates a `custom` SandboxTool with `Resources.Storage=10Gi` and waits until
    it is `ACTIVE`.
 2. Starts a sandbox without `CustomConfiguration`. It inherits the Tool size.
-3. Starts a second sandbox with `Resources.Storage=128Gi`. The start request
-   wins for that sandbox; the Tool still declares 50Gi.
+3. Starts a second sandbox with `Resources.Storage=20Gi`. The start request
+   wins for that sandbox; the Tool still declares 10Gi.
 4. Prints the size each sandbox runs with, as reported by the API, re-reads the
    Tool, and exits non-zero if either the sandbox size or the Tool declaration
    does not match.
@@ -61,8 +61,8 @@ Copy `.env.example` to `.env` and fill in the required values.
 | `PROBE_PATH` | no | `/health` | HTTP readiness probe path on that port |
 | `COMMAND` / `ARGS` | no | `/init`, `sleep,infinity` | Comma separated. `Command` is required for a `custom` Tool; set both to match your own image |
 | `CPU` / `MEMORY` | no | `2`, `2Gi` | Sandbox CPU and memory |
-| `TOOL_DISK` | no | `50Gi` | System disk declared on the Tool |
-| `INSTANCE_DISK` | no | `128Gi` | System disk declared on one sandbox start |
+| `TOOL_DISK` | no | `10Gi` | System disk declared on the Tool |
+| `INSTANCE_DISK` | no | `20Gi` | System disk declared on one sandbox start |
 | `INSTANCE_TIMEOUT` | no | `30m` | Sandboxes are reclaimed after this |
 
 `TOOL_DISK` and `INSTANCE_DISK` must be within the system disk limit of your
@@ -70,10 +70,11 @@ account in that region; see [Supported sizes](#supported-sizes-and-quota).
 
 ## Run
 
-The defaults declare a 50Gi Tool disk and a 128Gi sandbox disk, so the example
-needs a system disk limit of at least 128Gi in that region. If your limit is
-lower, set `TOOL_DISK` and `INSTANCE_DISK` to sizes within it — for example
-`10Gi` and `20Gi` — otherwise the API rejects the request with a quota error.
+The defaults — a 10Gi Tool disk and a 20Gi sandbox disk — stay within the 20Gi
+per-disk limit of a new account, so the example runs as is. If your account
+limit is lower than the default, or you want other sizes, set `TOOL_DISK` and
+`INSTANCE_DISK` to values within the limit; otherwise the API rejects the
+request with a quota error.
 
 ```bash
 cp .env.example .env    # fill in the credentials
@@ -92,27 +93,24 @@ python3 scripts/cleanup.py
 ## Expected output
 
 ```text
-Created SandboxTool system-disk-1207112829: sdt-ruk0x3rf
-tool status: CREATING
+Created SandboxTool system-disk-1207143614: sdt-6per8nqb
 tool status: ACTIVE
-Tool reports Resources.Storage = 50Gi
-Started sandbox jj5dudh7pjc2fe27vpygoiw6bzlrxyomelopxqiz
-sandbox jj5dudh7pjc2fe27vpygoiw6bzlrxyomelopxqiz status: STARTING
-sandbox jj5dudh7pjc2fe27vpygoiw6bzlrxyomelopxqiz status: RUNNING
-Started sandbox gdxkmrisy5qppmksodrz7seys632nttjoq6keloz
-sandbox gdxkmrisy5qppmksodrz7seys632nttjoq6keloz status: STARTING
-sandbox gdxkmrisy5qppmksodrz7seys632nttjoq6keloz status: RUNNING
+Tool reports Resources.Storage = 10Gi
+Started sandbox ilshx32qm457prtvtmqezezdhcho5pb7lpzpge3j
+sandbox ilshx32qm457prtvtmqezezdhcho5pb7lpzpge3j status: RUNNING
+Started sandbox ymsupua5qbwqqumspkrzifzmtevepbuamzjpayjk
+sandbox ymsupua5qbwqqumspkrzifzmtevepbuamzjpayjk status: RUNNING
 
-scenario                   sandbox                                   declared  effective
-inherit the Tool           jj5dudh7pjc2fe27vpygoiw6bzlrxyomelopxqiz  50Gi      50Gi
-override at start (128Gi)  gdxkmrisy5qppmksodrz7seys632nttjoq6keloz  128Gi     128Gi
+scenario                  sandbox                                   declared  effective
+inherit the Tool          ilshx32qm457prtvtmqezezdhcho5pb7lpzpge3j  10Gi      10Gi
+override at start (20Gi)  ymsupua5qbwqqumspkrzifzmtevepbuamzjpayjk  20Gi      20Gi
 
-Both sandboxes run with the declared sizes. The Tool still declares 50Gi; the 128Gi sandbox does not change it.
+Both sandboxes run with the declared sizes. The Tool still declares 10Gi; the 20Gi sandbox does not change it.
 Run `make cleanup` to stop the sandboxes and delete the Tool.
 ```
 
-The API reports `Resources.Storage` in MiB (`51200Mi` for `50Gi`); the example
-converts it back to GiB for readability.
+The API reports `Resources.Storage` in MiB (`10240Mi` for `10Gi`, `20480Mi` for
+`20Gi`); the example converts it back to GiB for readability.
 
 ## Verify inside the sandbox
 
@@ -125,12 +123,12 @@ df -h /
 
 ```text
 Filesystem      Size  Used Avail Use% Mounted on
-overlay2         49G   16M   47G   1% /
+overlay2        9.8G   16M  9.3G   1% /
 ```
 
-The size reported by `df` is slightly smaller than the declared value because
-the filesystem keeps metadata and reserves blocks. A difference of a couple of
-percent is expected.
+The sandbox that declared 20Gi reports `20G` here. The size shown by `df` is
+slightly smaller than the declared value because the filesystem keeps metadata
+and reserves blocks. A difference of a couple of percent is expected.
 
 ## Supported sizes and quota
 
@@ -140,16 +138,18 @@ percent is expected.
 | Item | Value |
 |---|---|
 | Supported sizes | `1Gi`–`100Gi` in 1Gi steps, `105Gi`–`300Gi` in 5Gi steps, plus `128Gi` and `256Gi` |
-| Maximum | 300Gi |
-| Account limit | Per region. New accounts start at 20Gi; larger sizes require a quota increase (up to 300Gi) |
+| Platform maximum | 300Gi per disk |
+| Account limit | Per account and region. A new account starts at 20Gi per disk; larger sizes require a quota increase (up to 300Gi) |
 
-When the requested size is above the account limit, the API rejects it and
-reports both the effective limit and the sizes that are available to you.
+The example defaults to 10Gi and 20Gi so it fits the 20Gi limit of a new
+account. When the requested size is above the limit, the API rejects it and the
+message names the effective limit of your account and the sizes available to
+you.
 
 ## API requests
 
-`CreateSandboxTool` request body. The Tool declares 50Gi, so every sandbox of
-this Tool uses 50Gi unless a start request says otherwise. `Command` is required
+`CreateSandboxTool` request body. The Tool declares 10Gi, so every sandbox of
+this Tool uses 10Gi unless a start request says otherwise. `Command` is required
 for a custom Tool.
 
 ```json
@@ -169,7 +169,7 @@ for a custom Tool.
       "ReadyTimeoutMs": 30000, "ProbeTimeoutMs": 1000, "ProbePeriodMs": 1000,
       "SuccessThreshold": 1, "FailureThreshold": 30
     },
-    "Resources": { "CPU": "2", "Memory": "2Gi", "Storage": "50Gi" }
+    "Resources": { "CPU": "2", "Memory": "2Gi", "Storage": "10Gi" }
   }
 }
 ```
@@ -183,7 +183,7 @@ with `Storage`.
   "ToolId": "sdt-fhvjpb4r",
   "Timeout": "30m",
   "CustomConfiguration": {
-    "Resources": { "CPU": "2", "Memory": "2Gi", "Storage": "128Gi" }
+    "Resources": { "CPU": "2", "Memory": "2Gi", "Storage": "20Gi" }
   }
 }
 ```
@@ -200,6 +200,9 @@ Omitting `CustomConfiguration` keeps the Tool configuration.
 | `Storage` sent at start without `CPU`/`Memory` | `InvalidParameter` | `Resources: CPU is required; Memory is required` |
 | `ROLE_ARN` not set | `MissingParameter.RoleArn` | `RoleArn is required when ToolType is custom and CustomConfiguration.ImageRegistryType is one of [enterprise, personal]` |
 | Tool never becomes `ACTIVE` | – | The Tool entered `FAILED`; its `StatusReason` explains why, usually an image that cannot be pulled or a role that cannot access it |
+
+In the first row the limit reported is the one of the account used for the
+request: a new account sees `20Gi` there instead of `300Gi`.
 
 ## Cleanup
 

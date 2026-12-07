@@ -3,19 +3,19 @@
 `custom`（自定义）类型沙箱有一块系统盘，也就是挂载在 `/` 的可写根文件系统。本示例演示声明系统盘大小的两个位置，以及两处同时声明时的取值规则。
 
 ```text
-SandboxTool  CustomConfiguration.Resources.Storage = 50Gi
+SandboxTool  CustomConfiguration.Resources.Storage = 10Gi
    │
-   ├─ StartSandboxInstance  （不传 CustomConfiguration）      → 50Gi   （沿用工具声明）
-   └─ StartSandboxInstance  Resources.Storage = 128Gi         → 128Gi  （只对本次沙箱生效）
+   ├─ StartSandboxInstance  （不传 CustomConfiguration）      → 10Gi   （沿用工具声明）
+   └─ StartSandboxInstance  Resources.Storage = 20Gi          → 20Gi   （只对本次沙箱生效）
 ```
 
 生效优先级：**启动沙箱时的声明 > 创建工具时的声明 > 平台默认值**。
 
 ## 示例做了什么
 
-1. 创建一个 `custom` 类型的沙箱工具，`Resources.Storage=50Gi`，等待状态变为 `ACTIVE`。
-2. 启动一个不传 `CustomConfiguration` 的沙箱，它沿用工具声明的 50Gi。
-3. 再启动一个 `Resources.Storage=128Gi` 的沙箱，本次启动的声明覆盖工具声明，工具本身仍然是 50Gi。
+1. 创建一个 `custom` 类型的沙箱工具，`Resources.Storage=10Gi`，等待状态变为 `ACTIVE`。
+2. 启动一个不传 `CustomConfiguration` 的沙箱，它沿用工具声明的 10Gi。
+3. 再启动一个 `Resources.Storage=20Gi` 的沙箱，本次启动的声明覆盖工具声明，工具本身仍然是 10Gi。
 4. 输出两个沙箱实际生效的系统盘大小，并回读工具声明；任一处与声明值不一致时，脚本以非 0 退出。
 
 工具和两个沙箱会保留，方便你在控制台查看。用完执行 `make cleanup` 清理。
@@ -45,15 +45,15 @@ SandboxTool  CustomConfiguration.Resources.Storage = 50Gi
 | `PROBE_PATH` | 否 | `/health` | 该端口上的就绪探针路径 |
 | `COMMAND` / `ARGS` | 否 | `/init`、`sleep,infinity` | 逗号分隔。`custom` 类型工具的 `Command` 为必填；使用自有镜像时一并调整 |
 | `CPU` / `MEMORY` | 否 | `2`、`2Gi` | 沙箱 CPU 与内存 |
-| `TOOL_DISK` | 否 | `50Gi` | 创建工具时声明的系统盘 |
-| `INSTANCE_DISK` | 否 | `128Gi` | 启动沙箱时声明的系统盘 |
+| `TOOL_DISK` | 否 | `10Gi` | 创建工具时声明的系统盘 |
+| `INSTANCE_DISK` | 否 | `20Gi` | 启动沙箱时声明的系统盘 |
 | `INSTANCE_TIMEOUT` | 否 | `30m` | 沙箱超时后自动回收 |
 
 `TOOL_DISK` 与 `INSTANCE_DISK` 不能超过账号在该地域的系统盘上限，见[可选规格与配额](#可选规格与配额)。
 
 ## 运行
 
-默认声明 50Gi 的工具系统盘和 128Gi 的沙箱系统盘，因此该地域的系统盘上限不能低于 128Gi。上限更低时，请把 `TOOL_DISK`、`INSTANCE_DISK` 调整到上限以内的档位（例如 `10Gi`、`20Gi`），否则接口会返回超限报错。
+默认值为 10Gi 的工具系统盘和 20Gi 的沙箱系统盘，都在新账号 20Gi 的单盘上限之内，因此可以直接运行。若账号上限低于默认值，或想用其他档位，请把 `TOOL_DISK`、`INSTANCE_DISK` 调整到上限以内，否则接口会返回超限报错。
 
 ```bash
 cp .env.example .env    # 填写凭证
@@ -72,26 +72,23 @@ python3 scripts/cleanup.py
 ## 预期输出
 
 ```text
-Created SandboxTool system-disk-1207112829: sdt-ruk0x3rf
-tool status: CREATING
+Created SandboxTool system-disk-1207143614: sdt-6per8nqb
 tool status: ACTIVE
-Tool reports Resources.Storage = 50Gi
-Started sandbox jj5dudh7pjc2fe27vpygoiw6bzlrxyomelopxqiz
-sandbox jj5dudh7pjc2fe27vpygoiw6bzlrxyomelopxqiz status: STARTING
-sandbox jj5dudh7pjc2fe27vpygoiw6bzlrxyomelopxqiz status: RUNNING
-Started sandbox gdxkmrisy5qppmksodrz7seys632nttjoq6keloz
-sandbox gdxkmrisy5qppmksodrz7seys632nttjoq6keloz status: STARTING
-sandbox gdxkmrisy5qppmksodrz7seys632nttjoq6keloz status: RUNNING
+Tool reports Resources.Storage = 10Gi
+Started sandbox ilshx32qm457prtvtmqezezdhcho5pb7lpzpge3j
+sandbox ilshx32qm457prtvtmqezezdhcho5pb7lpzpge3j status: RUNNING
+Started sandbox ymsupua5qbwqqumspkrzifzmtevepbuamzjpayjk
+sandbox ymsupua5qbwqqumspkrzifzmtevepbuamzjpayjk status: RUNNING
 
-scenario                   sandbox                                   declared  effective
-inherit the Tool           jj5dudh7pjc2fe27vpygoiw6bzlrxyomelopxqiz  50Gi      50Gi
-override at start (128Gi)  gdxkmrisy5qppmksodrz7seys632nttjoq6keloz  128Gi     128Gi
+scenario                  sandbox                                   declared  effective
+inherit the Tool          ilshx32qm457prtvtmqezezdhcho5pb7lpzpge3j  10Gi      10Gi
+override at start (20Gi)  ymsupua5qbwqqumspkrzifzmtevepbuamzjpayjk  20Gi      20Gi
 
-Both sandboxes run with the declared sizes. The Tool still declares 50Gi; the 128Gi sandbox does not change it.
+Both sandboxes run with the declared sizes. The Tool still declares 10Gi; the 20Gi sandbox does not change it.
 Run `make cleanup` to stop the sandboxes and delete the Tool.
 ```
 
-接口里 `Resources.Storage` 以 MiB 回显（`50Gi` 为 `51200Mi`），示例已换算回 GiB 便于阅读。
+接口里 `Resources.Storage` 以 MiB 回显（`10Gi` 为 `10240Mi`，`20Gi` 为 `20480Mi`），示例已换算回 GiB 便于阅读。
 
 ## 在沙箱内确认
 
@@ -103,10 +100,10 @@ df -h /
 
 ```text
 Filesystem      Size  Used Avail Use% Mounted on
-overlay2         49G   16M   47G   1% /
+overlay2        9.8G   16M  9.3G   1% /
 ```
 
-`df` 显示的值会比声明值略小，因为文件系统本身要占用元数据并预留部分块，差两三个百分点属正常现象。
+声明 20Gi 的沙箱在这里显示为 `20G`。`df` 显示的值会比声明值略小，因为文件系统本身要占用元数据并预留部分块，差两三个百分点属正常现象。
 
 ## 可选规格与配额
 
@@ -115,14 +112,14 @@ overlay2         49G   16M   47G   1% /
 | 项目 | 取值 |
 |---|---|
 | 可选规格 | `1Gi`–`100Gi` 按 1Gi 递增；`105Gi`–`300Gi` 按 5Gi 递增；另有 `128Gi`、`256Gi` |
-| 最大值 | 300Gi |
-| 账号上限 | 按地域计算。新账号默认 20Gi，需要更大容量请提交配额提升申请（最大 300Gi） |
+| 平台单盘上限 | 300Gi |
+| 账号上限 | 按账号、按地域计算。新账号每块盘默认 20Gi，需要更大容量请提交配额提升申请（最大 300Gi） |
 
-请求值超过账号上限时，接口会拒绝请求，并在报错中给出本账号在该地域的实际上限与可选规格。
+示例默认使用 10Gi 和 20Gi，都在新账号 20Gi 的单盘上限之内，因此无需调整即可运行。请求值超过账号上限时，接口会拒绝请求，并在报错中给出本账号的实际上限与可选规格。
 
 ## API 请求
 
-`CreateSandboxTool` 请求体。工具声明 50Gi，该工具下启动的沙箱如果不另外指定，系统盘就是 50Gi；`custom` 类型工具的 `Command` 为必填。
+`CreateSandboxTool` 请求体。工具声明 10Gi，该工具下启动的沙箱如果不另外指定，系统盘就是 10Gi；`custom` 类型工具的 `Command` 为必填。
 
 ```json
 {
@@ -141,19 +138,19 @@ overlay2         49G   16M   47G   1% /
       "ReadyTimeoutMs": 30000, "ProbeTimeoutMs": 1000, "ProbePeriodMs": 1000,
       "SuccessThreshold": 1, "FailureThreshold": 30
     },
-    "Resources": { "CPU": "2", "Memory": "2Gi", "Storage": "50Gi" }
+    "Resources": { "CPU": "2", "Memory": "2Gi", "Storage": "10Gi" }
   }
 }
 ```
 
-`StartSandboxInstance` 请求体：本次沙箱使用 128Gi。`Resources` 是整体替换，所以 `CPU`、`Memory` 必须与 `Storage` 一起填写。
+`StartSandboxInstance` 请求体：本次沙箱使用 20Gi。`Resources` 是整体替换，所以 `CPU`、`Memory` 必须与 `Storage` 一起填写。
 
 ```json
 {
   "ToolId": "sdt-fhvjpb4r",
   "Timeout": "30m",
   "CustomConfiguration": {
-    "Resources": { "CPU": "2", "Memory": "2Gi", "Storage": "128Gi" }
+    "Resources": { "CPU": "2", "Memory": "2Gi", "Storage": "20Gi" }
   }
 }
 ```
@@ -170,6 +167,8 @@ overlay2         49G   16M   47G   1% /
 | 启动时只传了 `Storage` | `InvalidParameter` | `Resources: CPU is required; Memory is required` |
 | 未设置 `ROLE_ARN` | `MissingParameter.RoleArn` | `RoleArn is required when ToolType is custom and CustomConfiguration.ImageRegistryType is one of [enterprise, personal]` |
 | 工具一直不是 `ACTIVE` | – | 工具进入 `FAILED`，`StatusReason` 会给出原因，通常是镜像拉取失败或角色没有拉取权限 |
+
+第一行报错中的上限是发起请求的账号的上限：新账号在该位置显示 `20Gi`，而不是 `300Gi`。
 
 ## 清理
 
