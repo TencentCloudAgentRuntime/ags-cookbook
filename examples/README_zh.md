@@ -27,6 +27,7 @@
 - `mobile-use` —— 在 AGS 中运行 Android / Appium 自动化
 - `openclaw-cookbook` —— 基于官方镜像在 AGS 中运行 OpenClaw，含本地管理界面与 COS 持久化
 - `shop-assistant` —— 浏览器购物流程自动化，支持无 Cookie 的 guest 模式
+- [`system-disk-size`](./system-disk-size/README_zh.md) —— 声明自定义沙箱的系统盘大小：创建工具时声明、启动沙箱时覆盖
 - `custom-image-go-sdk` —— Go 中的自定义镜像启动与数据面执行
 
 ### 重型 / 外部依赖
@@ -68,6 +69,7 @@
 | `openclaw-cookbook` | 进阶 | Node.js + 自定义镜像 + COS | `make run` | 基于官方镜像在 AGS 中运行 OpenClaw；含本地管理界面 |
 | `osworld-ags` | 重型 | Python 3.12.12 + OSWorld overlay | `make setup` 后 `make run` | 需要外部 checkout 与模板 / 工具准备 |
 | `shop-assistant` | 进阶 | Python + 浏览器沙箱 | `make run` | 已支持无 Cookie 的 guest 模式 |
+| [`system-disk-size`](./system-disk-size/README_zh.md) | 入门 | Python + AGS 云 API | `make run` | 创建工具时声明系统盘，启动沙箱时可覆盖 |
 | `waa-ags` | 重型 | Python + Windows 沙箱 + LLM | `make setup` 后 `make run` | 需要额外 checkout WAA、WAA 兼容的 AGS sandbox 模板，以及 OpenAI 兼容的模型接入点 |
 
 [`dsh-awv-pelican`](https://github.com/TencentCloudAgentRuntime/agc-cookbook/blob/main/examples/dsh-awv-pelican/README_zh.md) 已迁至 AGC Cookbook。

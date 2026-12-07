@@ -1,0 +1,201 @@
+# System disk size for a custom sandbox
+
+A `custom` sandbox has a system disk: the writable root filesystem mounted at
+`/`. This example shows the two places where its size can be declared, and what
+happens when both are set.
+
+```text
+SandboxTool  CustomConfiguration.Resources.Storage = 50Gi
+   │
+   ├─ StartSandboxInstance  (no CustomConfiguration)      → 50Gi   (inherits the Tool)
+   └─ StartSandboxInstance  Resources.Storage = 128Gi     → 128Gi  (this sandbox only)
+```
+
+Resolution order: **sandbox start request > SandboxTool > platform default**.
+
+## What the example does
+
+1. Creates a `custom` SandboxTool with `Resources.Storage=50Gi` and waits until
+   it is `ACTIVE`.
+2. Starts a sandbox without `CustomConfiguration`. It inherits the Tool size.
+3. Starts a second sandbox with `Resources.Storage=128Gi`. The start request
+   wins for that sandbox; the Tool still declares 50Gi.
+4. Prints the size each sandbox runs with, as reported by the API, and exits
+   non-zero if a sandbox does not match what was declared.
+
+The Tool and both sandboxes are kept so you can inspect them in the console.
+Run `make cleanup` when you are done.
+
+## Prerequisites
+
+- [`uv`](https://docs.astral.sh/uv/) (or pip and Python 3.11+, see below).
+- An AGS account in the region you want to test.
+- Tencent Cloud API credentials whose identity may call `CreateSandboxTool`,
+  `DescribeSandboxToolList`, `StartSandboxInstance`,
+  `DescribeSandboxInstanceList`, `StopSandboxInstance` and
+  `DeleteSandboxTool`.
+
+The example uses the public code interpreter image by default, so no image
+build is needed. Set `IMAGE` and the related variables to run it against your
+own image. If your account needs a role to pull images, set `ROLE_ARN`.
+
+## Environment variables
+
+Copy `.env.example` to `.env` and fill in the required values.
+
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `TENCENTCLOUD_SECRET_ID` / `TENCENTCLOUD_SECRET_KEY` | yes | – | [CAM API keys](https://console.cloud.tencent.com/cam/capi) |
+| `TENCENTCLOUD_REGION` | no | `ap-guangzhou` | AGS region |
+| `ROLE_ARN` | no | – | CAM role AGS assumes to pull the image. Only needed for images that are not publicly readable |
+| `IMAGE` | no | `ccr.ccs.tencentyun.com/ags-image/sandbox-code:latest` | Sandbox image |
+| `IMAGE_REGISTRY_TYPE` | no | `personal` | `personal` (CCR) or `enterprise` (TCR) |
+| `PORT` | no | `49999` | Port the image listens on |
+| `PROBE_PATH` | no | `/health` | HTTP readiness probe path on that port |
+| `COMMAND` / `ARGS` | no | `/init`, `sleep,infinity` | Comma separated; empty keeps the image default |
+| `CPU` / `MEMORY` | no | `2`, `2Gi` | Sandbox CPU and memory |
+| `TOOL_DISK` | no | `50Gi` | System disk declared on the Tool |
+| `INSTANCE_DISK` | no | `128Gi` | System disk declared on one sandbox start |
+| `INSTANCE_TIMEOUT` | no | `30m` | Sandboxes are reclaimed after this |
+
+`TOOL_DISK` and `INSTANCE_DISK` must be within the system disk limit of your
+account in that region; see [Supported sizes](#supported-sizes-and-quota).
+
+## Run
+
+The defaults declare a 50Gi Tool disk and a 128Gi sandbox disk, so the example
+needs a system disk limit of at least 128Gi in that region. If your limit is
+lower, set `TOOL_DISK` and `INSTANCE_DISK` to sizes within it — for example
+`10Gi` and `20Gi` — otherwise the API rejects the request with a quota error.
+
+```bash
+cp .env.example .env    # fill in the credentials
+make run                # create the Tool and two sandboxes
+make cleanup            # stop both sandboxes and delete the Tool
+```
+
+Without `uv`:
+
+```bash
+pip install "tencentcloud-sdk-python-common>=3.1.32"
+python3 scripts/run.py
+python3 scripts/cleanup.py
+```
+
+## Expected output
+
+```text
+Created SandboxTool system-disk-1207112255: sdt-fhvjpb4r
+tool status: CREATING
+tool status: ACTIVE
+Tool reports Resources.Storage = 50Gi
+Started sandbox ssi-2kq7m4x9d1p8a3v
+sandbox ssi-2kq7m4x9d1p8a3v status: STARTING
+sandbox ssi-2kq7m4x9d1p8a3v status: RUNNING
+Started sandbox ssi-8vt3c6b0r5n2m7q
+sandbox ssi-8vt3c6b0r5n2m7q status: STARTING
+sandbox ssi-8vt3c6b0r5n2m7q status: RUNNING
+
+scenario                          sandbox                                 declared effective
+inherit the Tool                  ssi-2kq7m4x9d1p8a3v                     50Gi     50Gi
+override at start (128Gi)         ssi-8vt3c6b0r5n2m7q                     128Gi    128Gi
+
+Both sandboxes run with the declared sizes. The Tool still declares 50Gi; the 128Gi sandbox does not change it.
+Run `make cleanup` to stop the sandboxes and delete the Tool.
+```
+
+The API reports `Resources.Storage` in MiB (`51200Mi` for `50Gi`); the example
+converts it back to GiB for readability.
+
+## Verify inside the sandbox
+
+Connect to a sandbox the way you normally do — the console terminal, or your
+data-plane client such as the E2B SDK — and check the root filesystem:
+
+```bash
+df -h /
+```
+
+```text
+Filesystem      Size  Used Avail Use% Mounted on
+overlay          50G   24K   47G   1% /
+```
+
+The size reported by `df` is slightly smaller than the declared value because
+the filesystem keeps metadata and reserves blocks. A few percent difference is
+expected.
+
+## Supported sizes and quota
+
+`Resources.Storage` takes `<integer>Gi`, for example `20Gi`. Other units (`G`,
+`Mi`, `Ti`) are rejected.
+
+| Item | Value |
+|---|---|
+| Supported sizes | `1Gi`–`100Gi` in 1Gi steps, `105Gi`–`300Gi` in 5Gi steps, plus `128Gi` and `256Gi` |
+| Maximum | 300Gi |
+| Account limit | Per region. New accounts start at 20Gi; larger sizes require a quota increase (up to 300Gi) |
+
+When the requested size is above the account limit, the API rejects it and
+reports both the effective limit and the sizes that are available to you.
+
+## API requests
+
+Create a Tool that declares 50Gi. Every sandbox of this Tool uses 50Gi unless a
+start request says otherwise.
+
+```json
+POST / HTTP/1.1
+Action: CreateSandboxTool
+
+{
+  "ToolName": "system-disk-demo",
+  "ToolType": "custom",
+  "NetworkConfiguration": { "NetworkMode": "PUBLIC" },
+  "CustomConfiguration": {
+    "Image": "ccr.ccs.tencentyun.com/ags-image/sandbox-code:latest",
+    "ImageRegistryType": "personal",
+    "Ports": [{ "Name": "http", "Port": 49999, "Protocol": "TCP" }],
+    "Probe": {
+      "HttpGet": { "Path": "/health", "Port": 49999, "Scheme": "HTTP" },
+      "ReadyTimeoutMs": 30000, "ProbeTimeoutMs": 1000, "ProbePeriodMs": 1000,
+      "SuccessThreshold": 1, "FailureThreshold": 30
+    },
+    "Resources": { "CPU": "2", "Memory": "2Gi", "Storage": "50Gi" }
+  }
+}
+```
+
+Start one sandbox with a different size. `Resources` is replaced as a whole, so
+`CPU` and `Memory` must be sent together with `Storage`.
+
+```json
+POST / HTTP/1.1
+Action: StartSandboxInstance
+
+{
+  "ToolId": "sdt-fhvjpb4r",
+  "Timeout": "30m",
+  "CustomConfiguration": {
+    "Resources": { "CPU": "2", "Memory": "2Gi", "Storage": "128Gi" }
+  }
+}
+```
+
+Omitting `CustomConfiguration` keeps the Tool configuration.
+
+## Common errors
+
+| Cause | Error code | Message |
+|---|---|---|
+| Above the account limit | `InvalidParameterValue` | `DiskSize "305Gi" exceeds the system disk limit 300Gi of this account in region ap-guangzhou; allowed: 1-100 (1Gi step), 105-300 (5Gi step), or 128/256 up to 300Gi` |
+| Not a supported size | `InvalidParameterValue` | `DiskSize must be one of: 1-100 (1Gi step), 105-300 (5Gi step), or 128/256, got "103Gi"` |
+| Wrong unit | `InvalidParameterValue` | `DiskSize must be one of: 1-100 (1Gi step), 105-300 (5Gi step), or 128/256, got "50G"` |
+| `Storage` sent at start without `CPU`/`Memory` | `InvalidParameter` | `Resources: CPU is required; Memory is required` |
+| Tool never becomes `ACTIVE` | – | The Tool entered `FAILED`; its `StatusReason` explains why, usually an image that cannot be pulled. Check `IMAGE` / `IMAGE_REGISTRY_TYPE` and set `ROLE_ARN` if the image is private |
+
+## Cleanup
+
+`make cleanup` stops every sandbox of the Tool and then deletes the Tool. The
+sandboxes also stop on their own after `INSTANCE_TIMEOUT`, but the Tool stays
+until you delete it.

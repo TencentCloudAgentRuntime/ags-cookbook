@@ -27,6 +27,7 @@ This directory contains runnable AGS examples. Each example keeps its own README
 - `mobile-use` — Android / Appium automation in AGS
 - `openclaw-cookbook` — run OpenClaw in AGS with official image, local management UI and COS persistence
 - `shop-assistant` — browser shopping-flow automation with optional cookies
+- [`system-disk-size`](./system-disk-size/README.md) — declare the system disk size of a custom sandbox on the Tool and at sandbox start
 - `custom-image-go-sdk` — custom-image startup and data-plane execution in Go
 
 ### Heavy / external-dependent
@@ -68,6 +69,7 @@ Some heavier or externally overlaid examples are exceptions, but they should sti
 | `openclaw-cookbook` | advanced | Node.js + custom image + COS | `make run` | Run OpenClaw in AGS with official image; includes local management UI |
 | `osworld-ags` | heavy | Python 3.12.12 + OSWorld overlay | `make setup` then `make run` | External checkout and template/tool requirements |
 | `shop-assistant` | advanced | Python + browser sandbox | `make run` | Cookie-free guest mode now supported |
+| [`system-disk-size`](./system-disk-size/README.md) | starter | Python + AGS Cloud API | `make run` | Declares the system disk on the Tool and overrides it at sandbox start |
 | `waa-ags` | heavy | Python + Windows sandbox + LLM | `make setup` then `make run` | External WAA checkout, WAA-compatible AGS sandbox template, and OpenAI-compatible model endpoint required |
 
 [`dsh-awv-pelican`](https://github.com/TencentCloudAgentRuntime/agc-cookbook/tree/main/examples/dsh-awv-pelican) has moved to Agent Cluster Cookbook.
