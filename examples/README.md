@@ -27,13 +27,13 @@ This directory contains runnable AGS examples. Each example keeps its own README
 - `mini-swe-agent` — SWE-bench evaluation with AGS SWE sandbox and SWE-ReX runtime
 - `mobile-use` — Android / Appium automation in AGS
 - `openclaw-cookbook` — run OpenClaw in AGS with official image, local management UI and COS persistence
+- `osworld-custom-image` — open an OSWorld desktop and build a custom OCI image with automatic snapshots
 - `shop-assistant` — browser shopping-flow automation with optional cookies
 - `custom-image-go-sdk` — custom-image startup and data-plane execution in Go
 
 ### Heavy / external-dependent
 
 - `osworld-ags` — overlay for upstream OSWorld; requires a separate checkout, Python 3.12.12, and an OSWorld-capable AGS tool
-- `osworld-custom-image` — open an OSWorld desktop and build a custom OCI image with automatic snapshots
 - `waa-ags` — overlay for upstream Windows Agent Arena; requires a separate checkout, a WAA-compatible AGS sandbox template, and an OpenAI-compatible model endpoint
 
 ## Shared local contract

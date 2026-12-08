@@ -27,7 +27,7 @@ Run `make setup` first to install Python dependencies and create `.env` from `.e
 | `AGS_REGION` | No | `ap-guangzhou` | Target AGS region. |
 | `OSWORLD_BASE_IMAGE` | Yes (`copy`/`build`) | Pinned OSWorld1 base | Source base image used for copying or Dockerfile builds; not run directly by AGS. |
 | `CUSTOM_IMAGE` | Yes | — | Full image address in your own CCR/TCR repository, e.g. `ccr.ccs.tencentyun.com/<namespace>/osworld-base:v1` or `<instance>.tencentcloudcr.com/<namespace>/osworld-base:v1`. |
-| `ROLE_ARN` | Private TCR only | — | CAM role ARN allowing AGS to pull from a private registry (set before Step 1 if your target repository is private). |
+| `ROLE_ARN` | Private CCR/TCR only | — | CAM role ARN allowing AGS to pull from a private registry (set before Step 1 if your target CCR/TCR repository is private). |
 | `AUTH_MODE` | No | `token` | Set to `none` only for temporary unauthenticated testing. |
 | `ANTHROPIC_API_KEY` | Step 2 (`make claude`) | — | API key injected into the running sandbox; never baked into the image. |
 | `ANTHROPIC_BASE_URL` / `ANTHROPIC_MODEL` | Optional (`make claude`) | — | Custom endpoint URL and model override for Claude Code. |
@@ -40,7 +40,7 @@ Run `make setup` first to install Python dependencies and create `.env` from `.e
 ```bash
 cd examples/osworld-custom-image
 make setup
-# Edit .env: set cloud credentials, AGS_REGION, CUSTOM_IMAGE (and ROLE_ARN if private TCR).
+# Edit .env: set cloud credentials, AGS_REGION, CUSTOM_IMAGE (and ROLE_ARN if using a private CCR/TCR repository).
 docker login "your-registry-host"
 make copy
 make quickstart

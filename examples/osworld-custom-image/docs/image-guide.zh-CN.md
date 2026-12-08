@@ -30,7 +30,7 @@ ccr.ccs.tencentyun.com/ags-image/osworld2-base:2026.06.24-ags.1-oci.3@sha256:819
 
 - **镜像用途隔离**：`OSWORLD_BASE_IMAGE` 仅用于本地复制（`make copy`）和 `docker build`，AGS 实际运行的是你推送到自有仓库的 `CUSTOM_IMAGE`。
 - **固定版本，不覆盖 tag**：请始终固定基础镜像版本，避免使用 `latest`；每次更新自己的镜像时递增 tag（如 `v1` -> `v2`），便于复现实验与回退。
-- **仓库类型与鉴权**：示例脚本会根据镜像域名自动识别 `ImageRegistryType`（`*.ccs.tencentyun.com` 为个人版 CCR、`*.tencentcloudcr.com` 为企业版 TCR，其余为自定义仓库）。若使用私有 TCR，请在 `.env` 中配置 `ROLE_ARN`。个人版 CCR 使用 digest 固定镜像时需保留不可变 tag（`<仓库>:<tag>@sha256:<digest>`）。
+- **仓库类型与鉴权**：示例脚本会根据镜像域名自动识别 `ImageRegistryType`（`*.ccs.tencentyun.com` 为个人版 CCR、`*.tencentcloudcr.com` 为企业版 TCR，其余为自定义仓库）。若使用私有 CCR 或 TCR 仓库，请在 `.env` 中配置 `ROLE_ARN`。个人版 CCR 使用 digest 固定镜像时需保留不可变 tag（`<仓库>:<tag>@sha256:<digest>`）。
 - **切换镜像前清理旧状态**：如需将 `.env` 从 OSWorld1 切换为 OSWorld2，或将 `CUSTOM_IMAGE` 换成新版本重跑示例，请先执行 `make clean`（或通过 `--state-dir` 指定新状态目录），以免与本地 `.state/` 中记录的旧镜像冲突。
 
 ## 2. 基于 Dockerfile 安装自己的软件

@@ -27,7 +27,7 @@
 | `AGS_REGION` | 选填 | `ap-guangzhou` | 目标 AGS 地域。 |
 | `OSWORLD_BASE_IMAGE` | 复制/构建时必填 | 固定版 OSWorld1 | 源基础镜像地址，仅用于复制和构建，不直接用于创建沙箱。 |
 | `CUSTOM_IMAGE` | 必填 | — | 自己 CCR/TCR 仓库中的完整镜像地址，如 `ccr.ccs.tencentyun.com/<命名空间>/osworld-base:v1` 或 `<实例>.tencentcloudcr.com/<命名空间>/osworld-base:v1`。 |
-| `ROLE_ARN` | 私有 TCR 必填 | — | 允许 AGS 拉取私有镜像的 CAM 授权角色 ARN（若目标仓库为私有，请在第一步前配置）。 |
+| `ROLE_ARN` | 私有 CCR/TCR 必填 | — | 允许 AGS 拉取私有镜像的 CAM 授权角色 ARN（若目标 CCR/TCR 仓库为私有，请在第一步前配置）。 |
 | `AUTH_MODE` | 选填 | `token` | 默认开启 token 鉴权；仅临时测试时可设为 `none`。 |
 | `ANTHROPIC_API_KEY` | 第二步 `make claude` 必填 | — | 模型 API Key，启动后注入沙箱，不会写入镜像。 |
 | `ANTHROPIC_BASE_URL` / `ANTHROPIC_MODEL` | 选填（`make claude`） | — | 自定义模型接口地址和指定模型名称。 |
@@ -40,7 +40,7 @@
 ```bash
 cd examples/osworld-custom-image
 make setup
-# 编辑 .env：填写腾讯云凭证、AGS_REGION、自己仓库中的 CUSTOM_IMAGE（私有 TCR 需填写 ROLE_ARN）
+# 编辑 .env：填写腾讯云凭证、AGS_REGION、自己仓库中的 CUSTOM_IMAGE（私有 CCR/TCR 仓库需填写 ROLE_ARN）
 docker login "你的仓库域名"
 make copy
 make quickstart

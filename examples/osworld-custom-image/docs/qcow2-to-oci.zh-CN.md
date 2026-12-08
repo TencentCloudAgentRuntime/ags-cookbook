@@ -162,7 +162,7 @@ docker login ccr.ccs.tencentyun.com
 docker push "$CUSTOM_IMAGE"
 ```
 
-也可推送到自己的企业版 TCR（若为私有仓库，在 AGS 侧需配置 `ROLE_ARN`）。请固定版本 tag 并记录推送后的 digest，不要覆盖已使用的 tag；使用个人版 CCR 且希望按 digest 引用时，请采用 `<仓库>:<tag>@sha256:<digest>` 格式。镜像推送前请再次确认不包含云密钥、模型 API Key、浏览器登录态或敏感数据。
+也可推送到自己的企业版 TCR（若目标 CCR 或 TCR 仓库为私有，在 AGS 侧需配置 `ROLE_ARN`）。请固定版本 tag 并记录推送后的 digest，不要覆盖已使用的 tag；使用个人版 CCR 且希望按 digest 引用时，请采用 `<仓库>:<tag>@sha256:<digest>` 格式。镜像推送前请再次确认不包含云密钥、模型 API Key、浏览器登录态或敏感数据。
 
 ### 通用验证流程
 
