@@ -294,12 +294,19 @@ def test_clean_removes_quickstart_custom_and_smoke_states(tmp_path, monkeypatch)
     region_dir = tmp_path / '.state' / 'ap-guangzhou'
     (region_dir / 'claude').mkdir(parents=True)
     (region_dir / 'smoke-abc123').mkdir(parents=True)
+    (region_dir / 'smoke-empty').mkdir(parents=True)
+    (region_dir / 'state.json').write_text('{"tool_id": "t-quick"}\n')
+    (region_dir / 'claude' / 'state.json').write_text('{"tool_id": "t-custom"}\n')
+    (region_dir / 'smoke-abc123' / 'state.json').write_text('{"tool_id": "t-smoke"}\n')
+    (region_dir / 'smoke-empty' / 'state.json').write_text('{}\n')
     cleaned = []
 
     class Stub:
         def __init__(self, state_dir=None, region=None):
             self.region = region or 'ap-guangzhou'
             self.state_dir = state_dir or region_dir
+            sf = self.state_dir / 'state.json'
+            self.state = demo.json.loads(sf.read_text()) if sf.exists() else {}
 
         def clean(self):
             cleaned.append(self.state_dir)
@@ -310,17 +317,53 @@ def test_clean_removes_quickstart_custom_and_smoke_states(tmp_path, monkeypatch)
     assert cleaned == [region_dir, region_dir / 'claude', region_dir / 'smoke-abc123']
 
 
+def test_clean_continues_remaining_states_after_single_dir_failure(tmp_path, monkeypatch):
+    monkeypatch.setattr(demo, 'ROOT', tmp_path)
+    monkeypatch.setattr(demo, 'load_dotenv', lambda *a, **kw: None)
+    monkeypatch.setenv('AGS_REGION', 'ap-guangzhou')
+    region_dir = tmp_path / '.state' / 'ap-guangzhou'
+    (region_dir / 'claude').mkdir(parents=True)
+    (region_dir / 'smoke-ok').mkdir(parents=True)
+    (region_dir / 'state.json').write_text('{"tool_id": "t-fail"}\n')
+    (region_dir / 'claude' / 'state.json').write_text('{"tool_id": "t-custom"}\n')
+    (region_dir / 'smoke-ok' / 'state.json').write_text('{"tool_id": "t-smoke"}\n')
+    cleaned = []
+
+    class Stub:
+        def __init__(self, state_dir=None, region=None):
+            self.region = region or 'ap-guangzhou'
+            self.state_dir = state_dir or region_dir
+            sf = self.state_dir / 'state.json'
+            self.state = demo.json.loads(sf.read_text()) if sf.exists() else {}
+
+        def clean(self):
+            cleaned.append(self.state_dir)
+            if self.state_dir == region_dir:
+                raise RuntimeError('transient failure')
+
+    monkeypatch.setattr(demo, 'Demo', Stub)
+    monkeypatch.setattr('sys.argv', ['demo.py', 'clean'])
+    with pytest.raises(RuntimeError, match='Cleanup failed for 1 state'):
+        demo.main()
+    assert cleaned == [region_dir, region_dir / 'claude', region_dir / 'smoke-ok']
+
+
 def test_stop_action_stops_instances_without_deleting_tools(tmp_path, monkeypatch):
     monkeypatch.setattr(demo, 'ROOT', tmp_path)
     monkeypatch.setattr(demo, 'load_dotenv', lambda *a, **kw: None)
     monkeypatch.setenv('AGS_REGION', 'ap-guangzhou')
     region_dir = tmp_path / '.state' / 'ap-guangzhou'
+    (region_dir / 'claude').mkdir(parents=True)
+    (region_dir / 'state.json').write_text('{"tool_id": "t1", "instance_id": "i1"}\n')
+    (region_dir / 'claude' / 'state.json').write_text('{"tool_id": "t2", "instance_id": "i2"}\n')
     stopped = []
 
     class Stub:
         def __init__(self, state_dir=None, region=None):
             self.region = region or 'ap-guangzhou'
             self.state_dir = state_dir or region_dir
+            sf = self.state_dir / 'state.json'
+            self.state = demo.json.loads(sf.read_text()) if sf.exists() else {}
 
         def stop(self):
             stopped.append(self.state_dir)
@@ -332,3 +375,136 @@ def test_stop_action_stops_instances_without_deleting_tools(tmp_path, monkeypatc
     monkeypatch.setattr('sys.argv', ['demo.py', 'stop'])
     demo.main()
     assert stopped == [region_dir, region_dir / 'claude']
+
+
+def test_clean_succeeds_when_instance_already_stopped(tmp_path):
+    d = object.__new__(demo.Demo)
+    d.state = {'tool_id': 'owned-tool', 'instance_id': 'expired-inst'}
+    d.path = tmp_path / 'state.json'
+    calls = []
+
+    def api(action, **params):
+        calls.append(action)
+        if action == 'StopSandboxInstance':
+            raise demo.TencentCloudSDKException('UnsupportedOperation.SandboxInstance', 'already stopped', 'req-1')
+        if action == 'DescribeSandboxInstanceList':
+            return {'InstanceSet': [{'InstanceId': 'expired-inst', 'Status': 'STOPPED'}]}
+        if action == 'DeleteSandboxTool':
+            return {}
+        raise AssertionError(f'Unexpected action: {action}')
+
+    d.api = api
+    d.clean()
+    assert calls == ['StopSandboxInstance', 'DescribeSandboxInstanceList', 'DeleteSandboxTool']
+    assert d.state == {}
+
+
+def test_stop_raises_when_instance_is_in_non_terminal_state(tmp_path):
+    d = object.__new__(demo.Demo)
+    d.state = {'tool_id': 'owned-tool', 'instance_id': 'starting-inst'}
+    d.path = tmp_path / 'state.json'
+
+    def api(action, **params):
+        if action == 'StopSandboxInstance':
+            raise demo.TencentCloudSDKException('UnsupportedOperation.SandboxInstance', 'not stoppable yet', 'req-1')
+        if action == 'DescribeSandboxInstanceList':
+            return {'InstanceSet': [{'InstanceId': 'starting-inst', 'Status': 'STARTING'}]}
+        raise AssertionError(f'Unexpected action: {action}')
+
+    d.api = api
+    with pytest.raises(demo.TencentCloudSDKException):
+        d.stop()
+    assert d.state['instance_id'] == 'starting-inst'
+
+
+def test_clean_is_idempotent_when_tool_already_deleted(tmp_path):
+    d = object.__new__(demo.Demo)
+    d.state = {'tool_id': 'deleted-tool'}
+    d.path = tmp_path / 'state.json'
+
+    def api(action, **params):
+        assert action == 'DeleteSandboxTool'
+        raise demo.TencentCloudSDKException('ResourceNotFound.SandboxTool', 'not found', 'req-2')
+
+    d.api = api
+    d.clean()
+    assert d.state == {}
+
+
+def test_definitive_create_rejection_clears_pending_state_for_retry_and_clean(tmp_path):
+    d = object.__new__(demo.Demo)
+    d.state = {}
+    d.path = tmp_path / 'state.json'
+
+    def failing_api(action, **params):
+        assert action == 'CreateSandboxTool'
+        raise demo.TencentCloudSDKException('InvalidParameterValue', 'bad image', 'req-3')
+
+    d.api = failing_api
+    with pytest.raises(demo.TencentCloudSDKException):
+        d.create('ccr.ccs.tencentyun.com/team/typo:v1')
+    assert d.state == {}
+
+    # clean() must not deadlock after a definitive CreateSandboxTool rejection.
+    d.clean()
+
+    # Switching to the fixed image in .env must succeed without manual .state deletion.
+    def succeeding_api(action, **params):
+        if action == 'CreateSandboxTool':
+            return {'ToolId': 'new-tool'}
+        raise AssertionError(f'Unexpected action: {action}')
+
+    d.api = succeeding_api
+    d.tool = lambda: {'Status': 'ACTIVE'}
+    d.create('ccr.ccs.tencentyun.com/team/fixed:v1')
+    assert d.state['tool_id'] == 'new-tool'
+    assert d.state['image'] == 'ccr.ccs.tencentyun.com/team/fixed:v1'
+
+
+def test_definitive_start_rejection_clears_start_token_allowing_clean(tmp_path):
+    d = object.__new__(demo.Demo)
+    d.state = {'tool_id': 'owned-tool'}
+    d.path = tmp_path / 'state.json'
+    deleted = []
+
+    def api(action, **params):
+        if action == 'StartSandboxInstance':
+            raise demo.TencentCloudSDKException('LimitExceeded', 'quota exceeded', 'req-4')
+        if action == 'DeleteSandboxTool':
+            deleted.append(params['ToolId'])
+            return {}
+        raise AssertionError(f'Unexpected action: {action}')
+
+    d.api = api
+    with pytest.raises(demo.TencentCloudSDKException):
+        d.start()
+    assert 'start_token' not in d.state
+    assert d.state['last_start_error'] == {'code': 'LimitExceeded', 'request_id': 'req-4'}
+
+    d.clean()
+    assert deleted == ['owned-tool']
+    assert d.state == {}
+
+
+def test_claude_requires_running_instance_and_checks_binary_with_errexit(tmp_path, monkeypatch):
+    d = object.__new__(demo.Demo)
+    d.state = {}
+    d.path = tmp_path / 'state.json'
+    monkeypatch.setenv('ANTHROPIC_API_KEY', 'test-key')
+    with pytest.raises(RuntimeError, match='make custom'):
+        d.claude()
+
+    d.state = {'instance_id': 'inst-1'}
+    commands = []
+    uploaded = []
+
+    def fake_execute(cmd):
+        commands.append(cmd)
+        raise RuntimeError('OSWorld command failed')
+
+    d.execute = fake_execute
+    d.request = lambda *a, **kw: uploaded.append((a, kw))
+    with pytest.raises(RuntimeError, match='OSWorld command failed'):
+        d.claude()
+    assert commands == [['sh', '-c', 'set -eu; claude --version; install -d -m 0700 /run/user/1000/ags-claude']]
+    assert uploaded == []

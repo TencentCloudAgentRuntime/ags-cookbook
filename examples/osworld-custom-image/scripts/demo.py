@@ -7,7 +7,6 @@ import json
 import os
 import re
 from pathlib import Path
-import shlex
 import subprocess
 import time
 import uuid
@@ -24,6 +23,30 @@ from tencentcloud.common.profile.client_profile import ClientProfile
 from tencentcloud.common.profile.http_profile import HttpProfile
 
 ROOT = Path(__file__).resolve().parents[1]
+TERMINAL_INSTANCE_STATUSES = {'STOPPED', 'TERMINATED', 'DELETED', 'EXPIRED'}
+DEFINITIVE_REJECTION_PREFIXES = (
+    'AuthFailure',
+    'FailedOperation',
+    'InvalidParameter',
+    'LimitExceeded',
+    'MissingParameter',
+    'ResourceInUse',
+    'ResourceInsufficient',
+    'ResourceNotFound',
+    'ResourceUnavailable',
+    'UnauthorizedOperation',
+    'UnknownParameter',
+    'UnsupportedOperation',
+)
+
+
+def _is_definitive_rejection(exc: TencentCloudSDKException) -> bool:
+    code = exc.get_code() or ''
+    if not exc.get_request_id() or not code:
+        return False
+    if 'Timeout' in code or code.startswith(('InternalError', 'ClientNetworkError', 'ServiceUnavailable', 'GatewayTimeout')):
+        return False
+    return code.startswith(DEFINITIVE_REJECTION_PREFIXES)
 
 
 def tool_config(image: str) -> dict:
@@ -119,7 +142,15 @@ class Demo:
                            ClientToken=self.state['create_token'], CustomConfiguration=cfg)
             if os.getenv('ROLE_ARN'):
                 payload['RoleArn'] = os.environ['ROLE_ARN']
-            response = self.api('CreateSandboxTool', **payload)
+            try:
+                response = self.api('CreateSandboxTool', **payload)
+            except TencentCloudSDKException as exc:
+                if _is_definitive_rejection(exc):
+                    self.state.pop('create_token', None)
+                    self.state.pop('tool_name', None)
+                    self.state.pop('image', None)
+                    self.save()
+                raise
             self.state.update(tool_id=response['ToolId'], tool_name=name, image=image)
             self.state.pop('create_token', None)
             self.save()  # Record ownership before any polling/network operation.
@@ -146,7 +177,7 @@ class Demo:
             rows = self.api('DescribeSandboxInstanceList', InstanceIds=[self.state['instance_id']], Limit=1).get('InstanceSet', [])
             if rows and rows[0].get('Status') == 'RUNNING':
                 return
-            if rows and rows[0].get('Status') not in {'STOPPED', 'TERMINATED', 'DELETED', 'EXPIRED'}:
+            if rows and rows[0].get('Status') not in TERMINAL_INSTANCE_STATUSES:
                 raise RuntimeError('Existing instance is not running; inspect or clean it before starting another.')
             self.state.pop('instance_id', None)
             self.state.pop('start_token', None)
@@ -163,6 +194,8 @@ class Demo:
                          AuthMode=mode, ClientToken=self.state['start_token'])
         except TencentCloudSDKException as exc:
             self.state['last_start_error'] = {'code': exc.get_code(), 'request_id': exc.get_request_id()}
+            if _is_definitive_rejection(exc):
+                self.state.pop('start_token', None)
             self.save()
             raise
         self.state.pop('last_start_error', None)
@@ -252,10 +285,12 @@ class Demo:
     def claude(self):
         # Keep upload inside a private directory from its creation, not only chmod
         # after upload. The server executes as desktop user `user`.
+        if not self.state.get('instance_id'):
+            raise RuntimeError('No running custom instance in state. Run make custom first.')
         key = os.getenv('ANTHROPIC_API_KEY')
         if not key:
             raise ValueError('ANTHROPIC_API_KEY is required for make claude')
-        self.execute(['sh', '-c', 'claude --version; install -d -m 0700 /run/user/1000/ags-claude'])
+        self.execute(['sh', '-c', 'set -eu; claude --version; install -d -m 0700 /run/user/1000/ags-claude'])
         env = {'ANTHROPIC_API_KEY': key, 'DISABLE_AUTOUPDATER': '1'}
         if os.getenv('ANTHROPIC_BASE_URL'):
             env['ANTHROPIC_BASE_URL'] = os.environ['ANTHROPIC_BASE_URL']
@@ -281,10 +316,11 @@ class Demo:
             try:
                 self.api('StopSandboxInstance', InstanceId=self.state['instance_id'])
             except TencentCloudSDKException as exc:
-                if not (exc.get_code() or '').startswith('ResourceNotFound'):
+                code = exc.get_code() or ''
+                if not (code.startswith('ResourceNotFound') or code == 'UnsupportedOperation.SandboxInstance'):
                     raise
                 rows = self.api('DescribeSandboxInstanceList', InstanceIds=[self.state['instance_id']], Limit=1).get('InstanceSet', [])
-                if rows:
+                if rows and rows[0].get('Status') not in TERMINAL_INSTANCE_STATUSES:
                     raise
             self.state.pop('instance_id', None)
             self.state.pop('start_token', None)
@@ -297,7 +333,11 @@ class Demo:
         if self.state.get('start_token') and not self.state.get('instance_id'):
             raise RuntimeError('Start result is unknown; state retained. Retry the same command or inspect instances before deleting the Tool.')
         if self.state.get('tool_id'):
-            self.api('DeleteSandboxTool', ToolId=self.state['tool_id'])
+            try:
+                self.api('DeleteSandboxTool', ToolId=self.state['tool_id'])
+            except TencentCloudSDKException as exc:
+                if not (exc.get_code() or '').startswith('ResourceNotFound'):
+                    raise
             self.state = {}
             self.save()
 
@@ -307,7 +347,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('action', choices=['quickstart', 'custom', 'copy', 'build', 'push', 'claude', 'snapshot', 'smoke', 'stop', 'clean'])
     p.add_argument('--state-dir', type=Path)
-    p.add_argument('--cold', action='store_true', help='Release validation only: disable the name trigger')
+    p.add_argument('--cold', action='store_true', help='Create a temporary Tool without the auto-snapshot name trigger')
     args = p.parse_args()
     base = os.getenv('OSWORLD_BASE_IMAGE', '')
     custom = os.getenv('CUSTOM_IMAGE', '')
@@ -344,17 +384,45 @@ def main():
         state_dir = region_dir / ('smoke-' + uuid.uuid4().hex[:12])
     d = Demo(state_dir)
     if args.action == 'stop':
-        d.stop()
-        if args.state_dir is None:
-            Demo(region_dir / 'claude', region=d.region).stop()
+        if args.state_dir is not None:
+            d.stop()
+        else:
+            errors = []
+            for target_dir in (region_dir, region_dir / 'claude'):
+                if not (target_dir / 'state.json').exists():
+                    continue
+                obj = d if target_dir == region_dir else Demo(target_dir, region=d.region)
+                if not obj.state.get('instance_id'):
+                    continue
+                try:
+                    obj.stop()
+                except Exception as exc:
+                    errors.append((target_dir, exc))
+            if errors:
+                summary_text = '; '.join(f'{path}: {exc}' for path, exc in errors)
+                raise RuntimeError(f'Stop failed for {len(errors)} state(s): {summary_text}') from errors[0][1]
     elif args.action == 'clean':
-        d.clean()
-        # Also clean companion Claude Code and smoke states in the same region.
-        if args.state_dir is None:
-            Demo(region_dir / 'claude', region=d.region).clean()
-            for smoke_dir in sorted(region_dir.glob('smoke-*')):
-                if smoke_dir.is_dir():
-                    Demo(smoke_dir, region=d.region).clean()
+        if args.state_dir is not None:
+            d.clean()
+        else:
+            # Clean quickstart, companion Claude Code, and smoke states in the same region.
+            targets = [region_dir, region_dir / 'claude']
+            if region_dir.exists():
+                targets.extend(p for p in sorted(region_dir.glob('smoke-*')) if p.is_dir())
+            errors = []
+            for target_dir in targets:
+                if not (target_dir / 'state.json').exists():
+                    continue
+                obj = d if target_dir == region_dir else Demo(target_dir, region=d.region)
+                if not obj.state:
+                    continue
+                try:
+                    obj.clean()
+                except Exception as exc:
+                    errors.append((target_dir, exc))
+            if errors:
+                summary_text = '; '.join(f'{path}: {exc}' for path, exc in errors)
+                raise RuntimeError(f'Cleanup failed for {len(errors)} state(s): {summary_text}') from errors[0][1]
     elif args.action == 'snapshot':
         def summary(demo_obj: Demo) -> dict:
             t = demo_obj.tool()
