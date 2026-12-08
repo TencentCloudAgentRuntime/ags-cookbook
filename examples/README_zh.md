@@ -27,6 +27,7 @@
 - `mini-swe-agent` —— 基于 AGS SWE Sandbox 和 SWE-ReX runtime 运行 SWE-bench 评测
 - `mobile-use` —— 在 AGS 中运行 Android / Appium 自动化
 - `openclaw-cookbook` —— 基于官方镜像在 AGS 中运行 OpenClaw，含本地管理界面与 COS 持久化
+- `osworld-custom-image` —— 打开 OSWorld 桌面，构建自定义 OCI 镜像并通过自动快照使用
 - `shop-assistant` —— 浏览器购物流程自动化，支持无 Cookie 的 guest 模式
 - `custom-image-go-sdk` —— Go 中的自定义镜像启动与数据面执行
 
@@ -69,6 +70,7 @@
 | `mobile-use` | 进阶 | Python + 移动端沙箱 + Appium | `make run` | 运行时依赖较重，且流程较长 |
 | `openclaw-cookbook` | 进阶 | Node.js + 自定义镜像 + COS | `make run` | 基于官方镜像在 AGS 中运行 OpenClaw；含本地管理界面 |
 | `osworld-ags` | 重型 | Python 3.12.12 + OSWorld overlay | `make setup` 后 `make run` | 需要外部 checkout 与模板 / 工具准备 |
+| `osworld-custom-image` | 进阶 | Python SDK + Docker | `make quickstart` | base 桌面预览与 Claude Code 派生镜像 |
 | `shop-assistant` | 进阶 | Python + 浏览器沙箱 | `make run` | 已支持无 Cookie 的 guest 模式 |
 | `waa-ags` | 重型 | Python + Windows 沙箱 + LLM | `make setup` 后 `make run` | 需要额外 checkout WAA、WAA 兼容的 AGS sandbox 模板，以及 OpenAI 兼容的模型接入点 |
 
