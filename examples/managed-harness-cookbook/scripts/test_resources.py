@@ -421,6 +421,66 @@ class ResourceTests(unittest.TestCase):
         self.assertIn(["credential", "provider", "update", "agc-owned", "--status", "DISABLED"], calls)
         self.assertFalse(any("delete" in call for call in calls[first_count:]))
 
+    def test_brain_hands_cleanup_deletes_session_space_and_both_secrets(self):
+        args = argparse.Namespace(scenario="brain-hands", yes=True, dry_run=False)
+        state = self.bound_state(HarnessId="hns-owned", SpaceId="spc-owned", ProviderId="agc-owned")
+        harness_present = True
+        space_present = True
+        sessions = [{"SessionId": "sess-1"}]
+        secrets = {("brain-hands", "github"), ("brain-hands", "ags-code")}
+        provider = {"status": "ENABLED", "deleted": False}
+        calls = []
+
+        def execute(region, command):
+            nonlocal harness_present, space_present
+            calls.append(command)
+            success = lambda data: (0, {"Status": "succeeded", "Data": data})
+            not_found = (1, {"Status": "failed", "Failure": {"Code": "NOT_FOUND", "Kind": "not_found"}})
+            if command[:2] == ["harness", "get"]:
+                return success({"Harness": {"ResourceInfo": {}}}) if harness_present else not_found
+            if command[:2] == ["harness", "delete"]:
+                harness_present = False
+                return success({})
+            if command[:3] == ["session", "space", "get"]:
+                return success({"SessionSpace": {"SpaceId": "spc-owned"}}) if space_present else not_found
+            if command[:2] == ["session", "list"]:
+                return success({"Sessions": list(sessions)})
+            if command[:2] == ["session", "delete"]:
+                sid = command[command.index("--session-id") + 1]
+                sessions[:] = [s for s in sessions if s["SessionId"] != sid]
+                return success({})
+            if command[:3] == ["session", "space", "delete"]:
+                space_present = False
+                return success({})
+            if command[:3] == ["credential", "provider", "get"]:
+                return not_found if provider["deleted"] else success({"ProviderId": "agc-owned", "Status": provider["status"]})
+            if command[:3] == ["credential", "secret", "list"]:
+                pair = (command[command.index("--user-ids") + 1], command[command.index("--filter") + 1].split("=", 1)[1])
+                if pair not in secrets:
+                    return success({"TotalCount": 0, "ManagedSecretSet": []})
+                return success({"TotalCount": 1, "ManagedSecretSet": [{"UserId": pair[0], "Scope": pair[1]}]})
+            if command[:3] == ["credential", "secret", "delete"]:
+                secrets.discard((command[command.index("--user-id") + 1], command[command.index("--scope") + 1]))
+                return success({})
+            if command[:3] == ["credential", "provider", "update"]:
+                provider["status"] = "DISABLED"
+                return success({})
+            if command[:3] == ["credential", "provider", "delete"]:
+                provider["deleted"] = True
+                return success({})
+            return success({})
+
+        with patch.object(resources, "execute", side_effect=execute), redirect_stdout(io.StringIO()):
+            resources.cleanup(args, self.path, state)
+        self.assertTrue(state["Cleaned"])
+        self.assertFalse(harness_present)
+        self.assertFalse(space_present)
+        self.assertFalse(sessions)
+        self.assertFalse(secrets)
+        self.assertTrue(provider["deleted"])
+        self.assertIn(["session", "delete", "--space-id", "spc-owned", "--user-id", "hns-owned", "--session-id", "sess-1"], calls)
+        self.assertIn(["session", "space", "delete", "--space-id", "spc-owned"], calls)
+
 
 if __name__ == "__main__":
     unittest.main()

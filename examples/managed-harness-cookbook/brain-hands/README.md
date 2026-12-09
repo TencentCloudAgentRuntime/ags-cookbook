@@ -55,10 +55,18 @@ bash ../scripts/preflight.sh brain-hands &&
 export MODEL_PROVIDER_NAME="harness-bh-$HARNESS_NAME_SUFFIX" &&
 export HARNESS_NAME="harness-brain-hands-$HARNESS_NAME_SUFFIX" &&
 export CREDENTIAL_PROVIDER_NAME="harness-bh-secrets-$HARNESS_NAME_SUFFIX" &&
+export SESSION_SPACE_NAME="harness-bh-$HARNESS_NAME_SUFFIX" &&
 export GITHUB_OWNER='replace-with-your-github-user'
 ```
 
 Preflight checks the shared values, that the CLI is a preview build with the managed harness commands, and `agr doctor`. It creates no cloud resources and ends with `Preflight passed: brain-hands (ap-chongqing).`
+
+Create an AGR Session Space so the harness uses the AGR Session service instead of instance-local session storage. Conversation history persists in the cloud across instance restarts or replacements; make sure the runtime role (`--role-arn`) can read and write this session space:
+
+```bash
+SESSION_SPACE_ID=$(python3 ../scripts/resources.py create brain-hands session-space \
+  --name "$SESSION_SPACE_NAME") && export SESSION_SPACE_ID
+```
 
 If you do not already have a saved raw AGS API Key value for `ap-guangzhou`, create a dedicated key for this tutorial now (using `HARNESS_NAME_SUFFIX` from `.env`):
 
@@ -246,6 +254,7 @@ agr harness create \
   --engine pi \
   --engine-version 1.3.0 \
   --model "${MODEL_PROVIDER_ID}:hy4" \
+  --session-space-id "$SESSION_SPACE_ID" \
   --system-prompt @system-prompt.md \
   --mcp "github=$GITHUB_REF" \
   --mcp "ags-code=$AGS_CODE_REF" \
@@ -259,7 +268,7 @@ agr harness create \
   --dry-run -o json
 ```
 
-`Data.Request` shows both MCP servers, both credential references, and the placeholder headers, so you can check everything before spending a publish:
+`Data.Request` shows the AGR Session Space, both MCP servers, both credential references, and the placeholder headers, so you can check everything before spending a publish:
 
 ```json
 {
@@ -272,6 +281,7 @@ agr harness create \
       "HarnessEngineVersion": "1.3.0",
       "DefaultModel": {"ModelProviderId": "mp-********", "Model": "hy4"},
       "ModelProviders": [{"ModelProviderId": "mp-********", "Models": ["hy4"]}],
+      "SessionConfiguration": {"SessionSpaceId": "spc-********"},
       "MCPServers": [
         {
           "Name": "github",
@@ -311,6 +321,7 @@ HARNESS_ID=$(python3 ../scripts/resources.py create brain-hands harness \
   --engine pi \
   --engine-version 1.3.0 \
   --model "${MODEL_PROVIDER_ID}:hy4" \
+  --session-space-id "$SESSION_SPACE_ID" \
   --system-prompt @system-prompt.md \
   --mcp "github=$GITHUB_REF" \
   --mcp "ags-code=$AGS_CODE_REF" \
@@ -452,7 +463,7 @@ agr harness prompt "$HARNESS_ID" --region "$AGR_REGION" --timeout 10m \
 
 ## 7. Turn 2: review and publish a Draft PR through Brain's GitHub MCP
 
-Turn 2 must reach the same Brain instance and the same Hands sandbox, so extract and validate both IDs from Turn 1 first. The block below clears any stale values and exits if Turn 1 did not succeed with both IDs:
+With the AGR Session Space enabled, `--session-id "$SESSION_ID"` restores conversation history from the cloud even if a different Brain instance handles Turn 2, while `--affinity-id "$AFFINITY_ID"` routes Turn 2 to the same warm instance when available. Extract and validate both IDs from Turn 1 first — the block below clears any stale values and exits if Turn 1 did not succeed with both IDs:
 
 ```bash
 unset SESSION_ID AFFINITY_ID
@@ -537,7 +548,7 @@ If the branch or PR already exists, continue the same session with a prompt that
 python3 ../scripts/resources.py cleanup brain-hands --yes
 ```
 
-The helper reads the IDs, region, and endpoint from `.state/`, then removes the Harness, the Deployment, any active Instances, the Sandbox Tool, the Model Provider, both managed secrets (`brain-hands/github` and `brain-hands/ags-code`), and finally disables and deletes the Credential Provider. It waits for deletion, verifies the result, and can be rerun after an interruption.
+The helper reads the IDs, region, and endpoint from `.state/`, then removes the Harness, the Deployment, any active Instances, the Sandbox Tool, the Model Provider, the AGR Session Space (and its sessions), both managed secrets (`brain-hands/github` and `brain-hands/ags-code`), and finally disables and deletes the Credential Provider. It waits for deletion, verifies the result, and can be rerun after an interruption.
 
 If you created a dedicated AGS API Key in step 1, delete it as well. There is no `--yes` flag on this command:
 

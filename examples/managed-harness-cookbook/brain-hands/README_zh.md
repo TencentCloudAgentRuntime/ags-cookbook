@@ -55,10 +55,18 @@ bash ../scripts/preflight.sh brain-hands &&
 export MODEL_PROVIDER_NAME="harness-bh-$HARNESS_NAME_SUFFIX" &&
 export HARNESS_NAME="harness-brain-hands-$HARNESS_NAME_SUFFIX" &&
 export CREDENTIAL_PROVIDER_NAME="harness-bh-secrets-$HARNESS_NAME_SUFFIX" &&
+export SESSION_SPACE_NAME="harness-bh-$HARNESS_NAME_SUFFIX" &&
 export GITHUB_OWNER='replace-with-your-github-user'
 ```
 
 预检会校验公共配置、确认 CLI 是包含托管 Harness 命令的 preview 构建，并运行 `agr doctor`。它不会创建云资源，最后输出 `Preflight passed: brain-hands (ap-chongqing).`
+
+创建一个 AGR Session Space，让 Harness 直接使用 AGR Session 服务而非实例内置会话。对话历史持久化在云端，即使实例重启或替换也能续接同一会话；请确认运行时角色（`--role-arn`）具备读写该 Session Space 的权限：
+
+```bash
+SESSION_SPACE_ID=$(python3 ../scripts/resources.py create brain-hands session-space \
+  --name "$SESSION_SPACE_NAME") && export SESSION_SPACE_ID
+```
 
 如果手头还没有已保存的 `ap-guangzhou` 明文 AGS API Key，现在（已从 `.env` 加载 `HARNESS_NAME_SUFFIX`）为本教程单独创建一个密钥：
 
@@ -246,6 +254,7 @@ agr harness create \
   --engine pi \
   --engine-version 1.3.0 \
   --model "${MODEL_PROVIDER_ID}:hy4" \
+  --session-space-id "$SESSION_SPACE_ID" \
   --system-prompt @system-prompt.md \
   --mcp "github=$GITHUB_REF" \
   --mcp "ags-code=$AGS_CODE_REF" \
@@ -259,7 +268,7 @@ agr harness create \
   --dry-run -o json
 ```
 
-`Data.Request` 会展示两个 MCP 服务、两个凭据引用和占位请求头，方便你在真正发布前逐项核对：
+`Data.Request` 会展示 AGR Session Space、两个 MCP 服务、两个凭据引用和占位请求头，方便你在真正发布前逐项核对：
 
 ```json
 {
@@ -272,6 +281,7 @@ agr harness create \
       "HarnessEngineVersion": "1.3.0",
       "DefaultModel": {"ModelProviderId": "mp-********", "Model": "hy4"},
       "ModelProviders": [{"ModelProviderId": "mp-********", "Models": ["hy4"]}],
+      "SessionConfiguration": {"SessionSpaceId": "spc-********"},
       "MCPServers": [
         {
           "Name": "github",
@@ -311,6 +321,7 @@ HARNESS_ID=$(python3 ../scripts/resources.py create brain-hands harness \
   --engine pi \
   --engine-version 1.3.0 \
   --model "${MODEL_PROVIDER_ID}:hy4" \
+  --session-space-id "$SESSION_SPACE_ID" \
   --system-prompt @system-prompt.md \
   --mcp "github=$GITHUB_REF" \
   --mcp "ags-code=$AGS_CODE_REF" \
@@ -452,7 +463,7 @@ agr harness prompt "$HARNESS_ID" --region "$AGR_REGION" --timeout 10m \
 
 ## 7. 第二轮：评审并通过 Brain 的 GitHub MCP 创建 Draft PR
 
-第二轮必须落到同一个 Brain 实例和同一个 Hands 沙箱，因此先提取并校验第一轮的两个 ID。下面的命令会清空旧值；如果第一轮未成功或缺少任一 ID，会直接报错退出：
+接入 AGR Session Space 后，即使第二轮由新的 Brain 实例处理，`--session-id "$SESSION_ID"` 也能从云端恢复完整对话历史；同时传入 `--affinity-id "$AFFINITY_ID"` 可在原实例存活时优先路由回去。先提取并校验第一轮的两个 ID（下面的命令会清空旧值，如果第一轮未成功或缺少任一 ID 会直接报错退出）：
 
 ```bash
 unset SESSION_ID AFFINITY_ID
@@ -537,7 +548,7 @@ gh api "repos/$GITHUB_OWNER/ags-cookbook/branches/test/brain-hands-$HARNESS_NAME
 python3 ../scripts/resources.py cleanup brain-hands --yes
 ```
 
-脚本从 `.state/` 读取 ID、地域和端点，依次删除 Harness、Deployment、仍在运行的实例、Sandbox Tool、Model Provider、两份托管密钥（`brain-hands/github` 和 `brain-hands/ags-code`），最后把 Credential Provider 设为 `DISABLED` 并删除。它会等待删除完成、回查结果，中断后可以重跑。
+脚本从 `.state/` 读取 ID、地域和端点，依次删除 Harness、Deployment、仍在运行的实例、Sandbox Tool、Model Provider、AGR Session Space（及其中的会话）、两份托管密钥（`brain-hands/github` 和 `brain-hands/ags-code`），最后把 Credential Provider 设为 `DISABLED` 并删除。它会等待删除完成、回查结果，中断后可以重跑。
 
 如果在第 1 步中为本教程单独创建了 AGS API Key，也要把它删掉。该命令没有 `--yes` 参数：
 
