@@ -102,7 +102,7 @@ If a network interruption leaves a create result unknown, check the resource nam
 | [connect](./connect/README.md) | Five ways to connect to a DSH harness: multi-turn `prompt`, `acp` for editors, `proxy` for local debugging, `endpoint` for the real ACP address, and `web` for the native browser console. Includes a `curl` walkthrough of ACP Streamable HTTP. |
 | [tool-market](./tool-market/README.md) | Browse and add official MCP servers, Skills, and Plugins from the tool market: an MCP server without credentials, one with a managed credential, fixed versions and upgrades, and every restriction that applies to tool market references. |
 | [scaling-session](./scaling-session/README.md) | Set instance size, on-demand start, and idle policy through the initialization configuration; keep sessions across instances with a session space; and learn which underlying settings you can adjust directly with Deployment commands. |
-| [brain-hands](./brain-hands/README.md) | Build a coding agent with two official MCP servers: the Brain reads GitHub and opens a Draft PR with a managed PAT, while the Hands clones, edits, and runs `go test` in an isolated `ags-code` sandbox that never receives the PAT. |
+| [brain-hands](./brain-hands/README.md) | Build a coding agent with two official MCP servers: the Brain reads GitHub and opens a Draft PR with a managed PAT, while the Hands clones, edits, and runs `python3 -m unittest` in an isolated `ags-code` sandbox that never receives the PAT. |
 
 In each scenario directory, `README.md` is English and `README_zh.md` is Chinese.
 

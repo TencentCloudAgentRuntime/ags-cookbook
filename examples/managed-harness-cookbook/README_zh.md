@@ -102,7 +102,7 @@ make cleanup SCENARIO=simple
 | [connect](./connect/README_zh.md) | DSH Harness 的五种接入方式：`prompt` 多轮对话、`acp` 接入编辑器、`proxy` 本地代理、`endpoint` 获取真实 ACP 地址、`web` 打开原生浏览器控制台，并用 `curl` 走一遍 ACP Streamable HTTP。 |
 | [tool-market](./tool-market/README_zh.md) | 从工具市场浏览并添加官方 MCP、Skill 和 Plugin：无需凭据的 MCP、使用托管凭据的 MCP、固定版本与升级，以及引用工具市场时的全部限制。 |
 | [scaling-session](./scaling-session/README_zh.md) | 通过初始化配置设置资源规格、按需启动和空闲策略；用 Session Space 让会话跨实例保留，并说明哪些底层配置可以直接用 Deployment 命令调整。 |
-| [brain-hands](./brain-hands/README_zh.md) | 用两个官方 MCP 服务搭建编码 Agent：Brain 用托管 PAT 读取 GitHub 并创建 Draft PR，Hands 在隔离的 `ags-code` 沙箱中克隆、编辑并运行 `go test`，沙箱永远拿不到 PAT。 |
+| [brain-hands](./brain-hands/README_zh.md) | 用两个官方 MCP 服务搭建编码 Agent：Brain 用托管 PAT 读取 GitHub 并创建 Draft PR，Hands 在隔离的 `ags-code` 沙箱中克隆、编辑并运行 `python3 -m unittest`，沙箱永远拿不到 PAT。 |
 
 每个场景目录中的 `README.md` 是英文版，`README_zh.md` 是中文版。
 

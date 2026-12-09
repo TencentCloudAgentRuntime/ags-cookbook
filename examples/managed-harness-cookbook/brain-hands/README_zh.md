@@ -2,9 +2,9 @@
 
 本教程用托管 Harness 搭一个像小团队一样分工的编码 Agent：**Brain**（`pi@1.3.0` + TokenHub `hy4`）接入工具市场里的两个官方 MCP 服务——**GitHub** 和 **AGS 代码执行**。Brain 通过 GitHub MCP 读取仓库和 Issue，把克隆、改代码、装工具链和跑测试全部交给隔离沙箱（**Hands**），等测试通过后再用验证好的文件创建 Draft Pull Request。
 
-这种拆分的核心是**最小权限**：GitHub 个人访问令牌（PAT）只在 Brain 调用 GitHub MCP 时由平台动态注入，永远不会进入执行仓库代码的构建沙箱。即便仓库里的 `Makefile`、`go:generate` 或测试脚本是恶意的，也窃取不到仓库的推送权限。
+这种拆分的核心是**最小权限**：GitHub 个人访问令牌（PAT）只在 Brain 调用 GitHub MCP 时由平台动态注入，永远不会进入执行仓库代码的构建沙箱。即便仓库里的 `Makefile`、安装脚本或测试代码是恶意的，也窃取不到仓库的推送权限。
 
-完整跑通预计需要 **10–15 分钟**，最终会在你自己的 `ags-cli` fork 上产出一个真实 Draft PR，文末第 8 步可一键清理全部云资源。动手前请先完成公共[前置条件](../README_zh.md#前置条件)和[配置](../README_zh.md#配置)，并在本场景目录下执行所有命令。示例输出中的账号、资源 ID、时间、请求 ID 和令牌均已脱敏。
+完整跑通预计需要 **10 分钟左右**——Hands 沙箱已预装 `python3`、`unittest` 和 `git`，无需下载额外工具链或依赖。完成后会在你自己的 `ags-cookbook` fork 上产出一个真实 Draft PR，文末第 8 步可一键清理全部云资源。动手前请先完成公共[前置条件](../README_zh.md#前置条件)和[配置](../README_zh.md#配置)，并在本场景目录下执行所有命令。示例输出中的账号、资源 ID、时间、请求 ID 和令牌均已脱敏。
 
 ## 架构
 
@@ -19,7 +19,7 @@ flowchart LR
 | 角色 | 运行位置 | 持有凭据 | 允许的操作 | 禁止的操作 |
 | --- | --- | --- | --- | --- |
 | **Brain** | 托管 Harness（`ap-chongqing`） | 托管 GitHub PAT + AGS API Key（调用 MCP 时由平台按需注入） | 规划改动，通过 `github` MCP 读文件/Issue、建分支、推文件、开 Draft PR | 在 Brain 实例本地克隆仓库、改代码或跑构建测试 |
-| **Hands** | `code-interpreter-v1` 沙箱（`ap-guangzhou`，经 `ags-code` MCP 调度） | **无**（零 GitHub 凭据） | 通过 HTTPS 克隆公开仓库、改代码、装 Go、跑 `go test -v` 并返回结果 | 读取或接收任何 GitHub 令牌；直接向 GitHub 推送代码 |
+| **Hands** | `code-interpreter-v1` 沙箱（`ap-guangzhou`，经 `ags-code` MCP 调度） | **无**（零 GitHub 凭据） | 通过 HTTPS 克隆公开仓库、改代码、使用内置 `python3 -m unittest` 运行测试并返回结果 | 读取或接收任何 GitHub 令牌；直接向 GitHub 推送代码 |
 
 这种边界不靠临场口头约定，而是固化在 [system-prompt.md](./system-prompt.md) 中，通过 `--system-prompt @system-prompt.md` 随 Harness 修订一起发布——因此每次新会话启动都强制遵循同一套规则。
 
@@ -29,22 +29,22 @@ flowchart LR
 
 除公共 `.env` 之外，本场景还需要以下凭据：
 
-- **一个已 fork `TencentCloudAgentRuntime/ags-cli` 的 GitHub 账号。** 你会推送分支并创建 Draft PR，因此请使用自己的 fork `<your-github-user>/ags-cli`；练习时不要向上游仓库提交 Pull Request。
-- **该 fork 的 GitHub 个人访问令牌（PAT）**，具备读写仓库内容和 Pull Request 的权限。经典令牌需要 `repo` scope；细粒度令牌需要在 `<your-github-user>/ags-cli` 上具备 `Contents: Read and write` 和 `Pull requests: Read and write`。
+- **一个已 fork `TencentCloudAgentRuntime/ags-cookbook` 的 GitHub 账号。** 你会推送分支并创建 Draft PR，因此请使用自己的 fork `<your-github-user>/ags-cookbook`；练习时不要向上游仓库提交 Pull Request。
+- **该 fork 的 GitHub 个人访问令牌（PAT）**，具备读写仓库内容和 Pull Request 的权限。经典令牌需要 `repo` scope；细粒度令牌需要在 `<your-github-user>/ags-cookbook` 上具备 `Contents: Read and write` 和 `Pull requests: Read and write`。
 - **一个可以在 `ap-guangzhou` 使用默认 `code-interpreter-v1` 沙箱工具的 AGS API Key。** 官方 `AGS 代码执行` MCP 端点运行在 `https://mcp.ap-guangzhou.tencentags.com/code`，所以密钥必须在该地域可用。
 - **一个可以调用 `hy4` 的 TokenHub API Key ID（`ak-...`）。** 公共配置里的 `TOKENHUB_API_KEY_ID` 已经覆盖了它。
-- **可选：GitHub CLI（`gh`）。** 第 7 步和第 8 步提供了可选的 `gh` 命令，使用前需先运行 `gh auth login`（否则 `gh` 会以状态码 `4` 退出）。所有 GitHub 检查和清理操作也都可以直接在 GitHub 网页端（`https://github.com/<your-github-user>/ags-cli/pulls`）完成。
+- **可选：GitHub CLI（`gh`）。** 第 7 步和第 8 步提供了可选的 `gh` 命令，使用前需先运行 `gh auth login`（否则 `gh` 会以状态码 `4` 退出）。所有 GitHub 检查和清理操作也都可以直接在 GitHub 网页端（`https://github.com/<your-github-user>/ags-cookbook/pulls`）完成。
 
 AGS API Key 有两种做法：
 
 - **复用已有密钥**：前提是你仍保存着创建时显示的一次性明文 `ApiKey`（[AGS 控制台](https://console.cloud.tencent.com/ags)和 `agr` 都只在创建时展示一次明文密钥）。
-- **在第 1 步加载 `.env` 后创建专用临时密钥**，让清理阶段更清晰。动手前有两条限制值得了解：
+- **在第 1 步加载 `.env` 后为本教程单独创建一个密钥**，让清理阶段更清晰。动手前有两条限制值得了解：
   - 每个账号都有 API Key 配额。配额满时创建会返回 `LimitExceeded.APIKeyQuota`。请删除无用密钥，或复用已有密钥。
   - `agr apikey delete <key-id> --region ap-guangzhou` **没有** `--yes` 参数，会直接删除。
 
 ## 1. 设置环境变量并运行预检
 
-执行前，请先将 `replace-with-your-github-user` 替换为拥有 `ags-cli` fork 的 GitHub 用户名：
+执行前，请先将 `replace-with-your-github-user` 替换为拥有 `ags-cookbook` fork 的 GitHub 用户名：
 
 ```bash
 set -a
@@ -60,7 +60,7 @@ export GITHUB_OWNER='replace-with-your-github-user'
 
 预检会校验公共配置、确认 CLI 是包含托管 Harness 命令的 preview 构建，并运行 `agr doctor`。它不会创建云资源，最后输出 `Preflight passed: brain-hands (ap-chongqing).`
 
-如果手头还没有已保存的 `ap-guangzhou` 明文 AGS API Key，现在（已从 `.env` 加载 `HARNESS_NAME_SUFFIX`）创建一个专用临时密钥：
+如果手头还没有已保存的 `ap-guangzhou` 明文 AGS API Key，现在（已从 `.env` 加载 `HARNESS_NAME_SUFFIX`）为本教程单独创建一个密钥：
 
 ```bash
 agr apikey create --region ap-guangzhou --name "harness-bh-$HARNESS_NAME_SUFFIX"
@@ -350,23 +350,21 @@ Local proxy:  agr harness proxy hns-********
 
 ## 6. 第一轮：Brain 检查，Hands 实现并测试
 
-整个流程刻意拆成两轮，把第一轮做成**人工评审关口**：Brain 通过 `github` MCP 读仓库，Hands 沙箱完成克隆、改代码、装 Go 并跑 `go test`，最后只汇报 `git status --short`、新建测试文件的完整内容以及测试输出，不会推送任何内容。确认无误后（若由 Agent 代跑，请在此暂停并将新文件与测试结果展示给用户确认），再进入第二轮发布。
+整个流程刻意拆成两轮，把第一轮做成**人工评审关口**：Brain 通过 `github` MCP 读取 `examples/deployment-cookbook/brain-hands-session/hands/workspace_server.py`，Hands 沙箱克隆你的 fork 并直接使用内置的 `python3` 与 `unittest` 编写运行单测（无需下载额外依赖或工具链），最后只汇报 `git status --short`、新建测试文件的完整内容以及测试输出，不会推送任何内容。确认无误后（若由 Agent 代跑，请在此暂停并将新文件与测试结果展示给用户确认），再进入第二轮发布。
 
-第一轮在全新沙箱中需要下载 Go 工具链并预热模块缓存，通常耗时 **5–10 分钟**。先分配本次运行专属的临时目录（`RUN_DIR`），避免多个并发终端互相覆盖输出信封，再通过 stdin 发送提示词并保存 JSON 结果：
+第一轮通常需要**数分钟**，具体取决于 HTTPS 克隆仓库的网络速度（`--timeout 10m` 已留出充足余量；若遇 `PROMPT_TIMEOUT`，可用 `Failure.Details` 中的 `SessionId` 与 `AffinityId` 在同一会话继续，并将成功结果覆盖写入 `"$RUN_DIR/turn1.json"` 后再进入第 7 步）。先分配本次运行专属的本地目录（`RUN_DIR`），避免多个并发终端互相覆盖输出信封，再通过 stdin 发送提示词并保存 JSON 结果：
 
 ```bash
 RUN_DIR=$(mktemp -d) && export RUN_DIR
 agr harness prompt "$HARNESS_ID" --region "$AGR_REGION" - --timeout 10m -o json > "$RUN_DIR/turn1.json" <<PROMPT
-Use the github MCP server to read internal/cli/examples.go from $GITHUB_OWNER/ags-cli on main.
+Use the github MCP server to read examples/deployment-cookbook/brain-hands-session/hands/workspace_server.py from $GITHUB_OWNER/ags-cookbook on main.
 
-Then use the ags-code Hands sandbox to shallow-clone https://github.com/$GITHUB_OWNER/ags-cli.git into /tmp/ags-cli, add one focused package-cli unit test file for the example helpers, install Go 1.25 into /tmp/go if go is missing, and run:
-cd /tmp/ags-cli && PATH=/tmp/go/bin:\$PATH GOPROXY=https://goproxy.cn,direct go test -v ./internal/cli -run 'TestExample'
+Then use the ags-code Hands sandbox to shallow-clone https://github.com/$GITHUB_OWNER/ags-cookbook.git into /tmp/ags-cookbook, add one focused Python standard-library unit test file examples/deployment-cookbook/brain-hands-session/hands/test_workspace_server.py covering workspace_path and the HTTP handler, and run:
+cd /tmp/ags-cookbook && python3 -m unittest discover -s examples/deployment-cookbook/brain-hands-session/hands -p 'test_*.py' -v
 
-Do not create a branch or a pull request yet. Report git status --short, the full gofmt-formatted content of the new test file, and the exact test output.
+Do not install extra packages or toolchains, and do not create a branch or a pull request yet. Report git status --short, the full content of the new test file, and the exact unittest output.
 PROMPT
 ```
-
-`\$PATH` 的转义保证 `$PATH` 留给沙箱使用，而不是在本地展开。
 
 检查第一轮结果。下面这段脚本帮你核对三件事：① 执行状态与会话/亲和 ID；② 所有 `mcp__*` 调用清单，以及是否出现越权的 Brain 本地工具调用（`codemode` 只是 Harness 包在 MCP 调用外层的内置包装）；③ 打印完整回复供你在第二轮前评审新测试文件。如果该轮出错或超时，脚本会自动回退读取 `Failure.Details`：
 
@@ -420,40 +418,36 @@ Brain-local tool calls: none
 - 所有克隆、写入和测试都是 `mcp__ags_code__*`，在 `ap-guangzhou` 的沙箱中执行。
 - 没有任何 Brain 本地的 `bash`、`read`、`write`、`edit` 工具调用接触仓库。
 
-回复里还会带上 `get_sandbox` 返回的沙箱 ID、Go 版本和测试结果。一次成功的运行如下：
+回复里还会带上 `get_sandbox` 返回的沙箱 ID 和 `unittest` 结果。一次成功的运行如下：
 
 ```text
-=== RUN   TestExampleBlocks
-=== RUN   TestExampleBlocks/explicit_blocks_are_preserved_and_separated
-=== RUN   TestExampleBlocks/plain_commands_get_indexed_auto_titles
-=== RUN   TestExampleBlocks/blank_examples_are_skipped_without_renumbering_titles
-=== RUN   TestExampleBlocks/only_blank_examples_produce_no_blocks
---- PASS: TestExampleBlocks (0.00s)
-    --- PASS: TestExampleBlocks/explicit_blocks_are_preserved_and_separated (0.00s)
-    --- PASS: TestExampleBlocks/plain_commands_get_indexed_auto_titles (0.00s)
-    --- PASS: TestExampleBlocks/blank_examples_are_skipped_without_renumbering_titles (0.00s)
-    --- PASS: TestExampleBlocks/only_blank_examples_produce_no_blocks (0.00s)
-=== RUN   TestExampleCommands
-=== RUN   TestExampleCommands/extracts_explicit_blocks_and_preserves_internal_blank_lines
-=== RUN   TestExampleCommands/ignores_pre-header_content_and_empty_blocks
-=== RUN   TestExampleCommands/returns_no_commands_when_there_are_no_headers
---- PASS: TestExampleCommands (0.00s)
-    --- PASS: TestExampleCommands/extracts_explicit_blocks_and_preserves_internal_blank_lines (0.00s)
-    --- PASS: TestExampleCommands/ignores_pre-header_content_and_empty_blocks (0.00s)
-    --- PASS: TestExampleCommands/returns_no_commands_when_there_are_no_headers (0.00s)
-=== RUN   TestExampleBlocksCommandsRoundTrip
---- PASS: TestExampleBlocksCommandsRoundTrip (0.00s)
-PASS
-ok  	github.com/TencentCloudAgentRuntime/ags-cli/internal/cli	0.021s
+test_health (test_workspace_server.HandlerTests.test_health) ... ok
+test_read_missing_file (test_workspace_server.HandlerTests.test_read_missing_file) ... ok
+test_read_rejects_traversal (test_workspace_server.HandlerTests.test_read_rejects_traversal) ... ok
+test_read_without_path_query (test_workspace_server.HandlerTests.test_read_without_path_query) ... ok
+test_unknown_routes_return_404 (test_workspace_server.HandlerTests.test_unknown_routes_return_404) ... ok
+test_write_rejects_invalid_json (test_workspace_server.HandlerTests.test_write_rejects_invalid_json) ... ok
+test_write_rejects_missing_key (test_workspace_server.HandlerTests.test_write_rejects_missing_key) ... ok
+test_write_rejects_traversal (test_workspace_server.HandlerTests.test_write_rejects_traversal) ... ok
+test_write_then_read_roundtrip (test_workspace_server.HandlerTests.test_write_then_read_roundtrip) ... ok
+test_absolute_paths_are_rejected (test_workspace_server.WorkspacePathTests.test_absolute_paths_are_rejected) ... ok
+test_parent_traversal_is_rejected (test_workspace_server.WorkspacePathTests.test_parent_traversal_is_rejected) ... ok
+test_relative_paths_stay_inside_workspace (test_workspace_server.WorkspacePathTests.test_relative_paths_stay_inside_workspace) ... ok
+test_symlink_escape_is_rejected (test_workspace_server.WorkspacePathTests.test_symlink_escape_is_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 4.551s
+
+OK
 ```
 
-三个顶层测试和七个子测试在 `0.021s` 内通过。Harness 从未把 GitHub 令牌发进沙箱，沙箱也只是通过 HTTPS 克隆了公开仓库。
+全部 13 项标准库单测通过，过程中未安装任何额外依赖或工具链。Harness 从未把 GitHub 令牌发进沙箱，沙箱也只是通过 HTTPS 克隆了公开仓库。
 
 同一个 Harness 也能处理真实的 Issue。把上面的提示词换成 Issue 链接即可：
 
 ```bash
 agr harness prompt "$HARNESS_ID" --region "$AGR_REGION" --timeout 10m \
-  "Read https://github.com/$GITHUB_OWNER/ags-cli/issues/<number> with the github MCP server, implement and test the fix in the ags-code Hands sandbox, then report the diff without pushing."
+  "Read https://github.com/$GITHUB_OWNER/ags-cookbook/issues/<number> with the github MCP server, implement and test the fix in the ags-code Hands sandbox, then report the diff without pushing."
 ```
 
 ## 7. 第二轮：评审并通过 Brain 的 GitHub MCP 创建 Draft PR
@@ -476,16 +470,16 @@ PY
 ) && eval "$TURN1_IDS"
 ```
 
-发送发布轮（通常耗时 **1–4 分钟**）。开头的 `test -n` 会在 `RUN_DIR` 或任一 ID 为空时拒绝执行，防止 `agr` 在空 `--session-id` 下静默新开会话。这一轮先从 Hands 读回刚验证通过的文件内容，再只用 `github` MCP 建分支、推文件并创建 Draft PR：
+发送发布轮（通常耗时 **1–3 分钟**）。开头的 `test -n` 会在 `RUN_DIR` 或任一 ID 为空时拒绝执行，防止 `agr` 在空 `--session-id` 下静默新开会话。这一轮先从 Hands 读回刚验证通过的文件内容，再只用 `github` MCP 建分支、推文件并创建 Draft PR：
 
 ```bash
 test -n "${RUN_DIR:-}" && test -n "${SESSION_ID:-}" && test -n "${AFFINITY_ID:-}" &&
 agr harness prompt "$HARNESS_ID" --region "$AGR_REGION" - \
   --session-id "$SESSION_ID" --affinity-id "$AFFINITY_ID" \
   --timeout 10m -o json > "$RUN_DIR/turn2.json" <<PROMPT
-Read the exact verified file back from the ags-code Hands sandbox with read_file.
+Read the exact verified file examples/deployment-cookbook/brain-hands-session/hands/test_workspace_server.py back from the ags-code Hands sandbox with read_file.
 
-Then use only the github MCP server to create branch test/brain-hands-$HARNESS_NAME_SUFFIX from main in $GITHUB_OWNER/ags-cli, push that exact file, and open a Draft pull request against main. Use the title "test(cli): add unit tests for help example helpers" and a body that names the file, the verification command from Hands, and the test result.
+Then use only the github MCP server to create branch test/brain-hands-$HARNESS_NAME_SUFFIX from main in $GITHUB_OWNER/ags-cookbook, push that exact file, and open a Draft pull request against main in $GITHUB_OWNER/ags-cookbook. Use the title "test(brain-hands): add unit tests for workspace_server" and a body that names the file, the unittest command from Hands, and the test result.
 
 Report the branch name, commit SHA, and pull request URL.
 PROMPT
@@ -521,18 +515,18 @@ PY
 
 预期的 `mcp__` 序列是：`mcp__ags_code__read_file`，随后 `mcp__github__create_branch`、`mcp__github__push_files` 和 `mcp__github__create_pull_request`，且 `Brain-local tool calls: none`。模型在核对结果时，也可能出现 `mcp__github__pull_request_read` 或 `mcp__github__list_pull_requests`。
 
-最终回复会包含分支名、commit SHA，以及形如 `https://github.com/<your-github-user>/ags-cli/pull/<number>` 的链接，并且 `draft: true`。如果较长的回复或恢复轮把 PR 链接放在了末尾 1,200 字符之前，可以打印完整的 `payload.get("Reply")`，或直接按分支 `test/brain-hands-$HARNESS_NAME_SUFFIX` 到 GitHub 网页端（`https://github.com/<your-github-user>/ags-cli/pulls`）查找；如果安装并登录了 GitHub CLI（`gh auth login`），也可以在终端核对元数据、改动文件和 CI 检查状态：
+最终回复会包含分支名、commit SHA，以及形如 `https://github.com/<your-github-user>/ags-cookbook/pull/<number>` 的链接，并且 `draft: true`。如果较长的回复或恢复轮把 PR 链接放在了末尾 1,200 字符之前，可以打印完整的 `payload.get("Reply")`，或直接按分支 `test/brain-hands-$HARNESS_NAME_SUFFIX` 到 GitHub 网页端（`https://github.com/<your-github-user>/ags-cookbook/pulls`）查找；如果安装并登录了 GitHub CLI（`gh auth login`），也可以在终端核对元数据、改动文件和 CI 检查状态：
 
 ```bash
-gh pr view "test/brain-hands-$HARNESS_NAME_SUFFIX" --repo "$GITHUB_OWNER/ags-cli" \
+gh pr view "test/brain-hands-$HARNESS_NAME_SUFFIX" --repo "$GITHUB_OWNER/ags-cookbook" \
   --json number,isDraft,state,headRefName,baseRefName,url,files,statusCheckRollup
 ```
 
 恢复时要幂等，避免重复创建。`agr harness prompt` 从不重发未完成的轮次：`PROMPT_TIMEOUT` 意味着这一轮结果未知，此时 `Data` 为 `null`，部分 `ToolCalls` 和 `Reply` 会保存在 `Failure.Details` 下（上面的检查脚本已经读取它）。重试之前，先查看这些部分工具调用，并到 GitHub 网页端（fork 仓库的 `Branches` 和 `Pull requests` 页签）或通过已登录的 `gh` CLI 核实：
 
 ```bash
-gh pr list --repo "$GITHUB_OWNER/ags-cli" --head "test/brain-hands-$HARNESS_NAME_SUFFIX" --json number,url,isDraft
-gh api "repos/$GITHUB_OWNER/ags-cli/branches/test/brain-hands-$HARNESS_NAME_SUFFIX" --jq .name
+gh pr list --repo "$GITHUB_OWNER/ags-cookbook" --head "test/brain-hands-$HARNESS_NAME_SUFFIX" --json number,url,isDraft
+gh api "repos/$GITHUB_OWNER/ags-cookbook/branches/test/brain-hands-$HARNESS_NAME_SUFFIX" --jq .name
 ```
 
 如果分支或 PR 已存在，就在同一会话里继续，只让它补齐缺失的步骤；不要新起一轮重复推送。GitHub MCP 服务返回瞬时 HTTP `502` 时同理：先列举，再重试一次，并确认没有创建重复的 PR。
@@ -545,7 +539,7 @@ python3 ../scripts/resources.py cleanup brain-hands --yes
 
 脚本从 `.state/` 读取 ID、地域和端点，依次删除 Harness、Deployment、仍在运行的实例、Sandbox Tool、Model Provider、两份托管密钥（`brain-hands/github` 和 `brain-hands/ags-code`），最后把 Credential Provider 设为 `DISABLED` 并删除。它会等待删除完成、回查结果，中断后可以重跑。
 
-如果在第 1 步中创建了专用 AGS API Key，也要把它删掉。该命令没有 `--yes` 参数：
+如果在第 1 步中为本教程单独创建了 AGS API Key，也要把它删掉。该命令没有 `--yes` 参数：
 
 ```bash
 agr apikey delete "$AGS_API_KEY_ID" --region ap-guangzhou
@@ -554,12 +548,12 @@ agr apikey delete "$AGS_API_KEY_ID" --region ap-guangzhou
 然后整理 GitHub：不再需要时，在 GitHub 网页端关闭 Draft PR 并删除 fork 上的测试分支，或使用已登录的 `gh` CLI（`gh auth login`）：
 
 ```bash
-gh pr close --repo "$GITHUB_OWNER/ags-cli" "test/brain-hands-$HARNESS_NAME_SUFFIX" --delete-branch
+gh pr close --repo "$GITHUB_OWNER/ags-cookbook" "test/brain-hands-$HARNESS_NAME_SUFFIX" --delete-branch
 ```
 
-`ap-guangzhou` 中的临时 Hands 沙箱无需处理：它会在空闲超时后自行停止，上面的工作流通过 `set_sandbox_timeout` 把该超时刷新为 600 秒。
+`ap-guangzhou` 中的 Hands 沙箱无需手动清理：它会在空闲超时后自动停止，上面的工作流已通过 `set_sandbox_timeout` 将超时设为 600 秒。
 
-如需顺手清理本地保存 `turn1.json` 和 `turn2.json` 的临时目录：
+如需顺手清理本地保存 `turn1.json` 和 `turn2.json` 的运行目录：
 
 ```bash
 test -n "${RUN_DIR:-}" && rm -rf "$RUN_DIR"
@@ -571,8 +565,8 @@ test -n "${RUN_DIR:-}" && rm -rf "$RUN_DIR"
 | --- | --- |
 | 创建 Harness 时报 `INVALID_MODEL_REFERENCE` | `zsh` 把 `"$MODEL_PROVIDER_ID:hy4"` 中的 `:h` 当作修饰符，结果只剩 `.y4`。写成 `"${MODEL_PROVIDER_ID}:hy4"` |
 | 创建 AGS API Key 时报 `LimitExceeded.APIKeyQuota` | 账号密钥配额已满。复用已有密钥，或用 `agr apikey delete <key-id> --region ap-guangzhou` 删除无用密钥 |
-| `ags-code` 的 `run_command` 在 Go 下载模块时因 60 秒请求上限失败 | 先把 `set_sandbox_timeout` 设为 600，然后在沙箱内异步执行长时间构建并轮询输出；缓存预热后同一条命令可以同步完成 |
+| `ags-code` 的 `run_command` 在大仓库克隆或耗时构建时触发约 60 秒请求上限 | 先调用 `set_sandbox_timeout`，再在沙箱内将耗时命令改为后台执行（输出写入日志文件）并轮询直至完成 |
 | 第二轮 `PROMPT_TIMEOUT`，或 GitHub MCP 瞬时 `502` | `agr harness prompt` 从不重发轮次，被取消的轮次也可能已经完成。重试前先检查 GitHub 上已有的分支和 Pull Request，然后只让它补齐缺失步骤 |
-| 约 15 秒后出现 `502 credential_resolution_failed` | 平台读不到密钥。检查 VPC NAT 出网和安全组规则。如果某地域新建的所有工具都这样失败而普通出网正常，请收集 Harness ID、Tool ID 和请求信息提交平台支持 |
+| 调用模型或 MCP 服务时报 `502 credential_resolution_failed` | 平台未能解析或注入托管凭据。请检查凭据提供商状态、对应 user ID 与 scope 是否存在，以及 VPC 子网是否具备公网出口（NAT 网关与安全组出站规则）。若仍报错，请携带 Harness ID 与 RequestId 联系腾讯云技术支持 |
 | GitHub MCP 返回 `401`，或 AGS Code MCP 返回 `400`/`401` | 令牌无效或权限不足，或者 `--mcp-credential` 中的凭据用户 ID 与 scope 和 `agr credential secret set` 时不一致。二者都必须是 `brain-hands/github` 和 `brain-hands/ags-code` |
-| 发布时出现 `ResourceInsufficient.HAVIPQuota` | VPC 的高可用虚拟 IP 配额已用完。换用有空闲 HAVIP 容量的 VPC，或释放不再使用的连接器 |
+| 发布时出现 `ResourceInsufficient.HAVIPQuota` | 当前 VPC 的高可用虚拟 IP（HAVIP）配额已用完。请换用有空闲配额的 VPC、清理不再使用的 HAVIP，或在控制台申请提额 |
