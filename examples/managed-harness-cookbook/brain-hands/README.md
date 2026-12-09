@@ -1,10 +1,10 @@
 # Brain-Hands: a coding agent that keeps GitHub credentials out of the build sandbox
 
-This tutorial creates a managed harness that works like a small software team. The **Brain** is the harness itself (`pi@1.3.0` with the TokenHub `hy4` model), and it talks to two official tool market MCP servers: **GitHub** and **AGS 代码执行** (AGS Code Execution). It reads a repository and its issues through the GitHub MCP server, hands every clone, edit, build, and test to an isolated code sandbox, and then opens a Draft Pull Request with the verified files.
+This tutorial builds a managed harness that works like a small software team: a **Brain** (`pi@1.3.0` + TokenHub `hy4`) connected to two official tool market MCP servers — **GitHub** and **AGS 代码执行** (AGS Code Execution). The Brain reads a repository through GitHub MCP, delegates every clone, edit, build, and test to an isolated code sandbox (**Hands**), and opens a Draft Pull Request with the verified code.
 
-The point of the split is least privilege. The GitHub personal access token is only ever presented by the Brain to the GitHub MCP endpoint. The build sandbox that runs untrusted repository code never receives it, so a malicious `Makefile`, `go:generate` step, or test script cannot exfiltrate a credential that can push to your repositories.
+The split enforces least privilege: the platform injects your GitHub PAT only into the Brain's outbound GitHub MCP calls. The build sandbox that executes untrusted repository code never sees the token, so even a malicious `Makefile`, `go:generate` directive, or test script cannot steal push access to your repositories.
 
-Complete the shared [prerequisites](../README.md#prerequisites) and [configuration](../README.md#configuration) before starting. Run every command from this scenario directory. Sample output masks account numbers, resource IDs, timestamps, request IDs, and tokens.
+Expect **10–15 minutes** end-to-end. At the end you will have a real Draft PR on your own fork of `ags-cli`, and step 8 cleans up every cloud resource automatically. Complete the shared [prerequisites](../README.md#prerequisites) and [configuration](../README.md#configuration) first, and run every command from this directory. Sample outputs mask account numbers, resource IDs, timestamps, request IDs, and tokens.
 
 ## Architecture
 
@@ -16,13 +16,14 @@ flowchart LR
     H -->|"git clone over HTTPS, edit, build, test; no GitHub credential"| G
 ```
 
-**Brain** plans the change, reads repository files and issues through `github` MCP at `https://api.githubcopilot.com/mcp/`, creates a branch, pushes the exact verified bytes, and opens a Draft Pull Request. It never clones the repository, edits files, or runs a build on its own instance.
+| Role | Where it runs | Credentials held | Allowed actions | Forbidden actions |
+| --- | --- | --- | --- | --- |
+| **Brain** | Managed Harness (`ap-chongqing`) | Managed GitHub PAT + AGS API Key (injected per MCP call) | Plan changes, read files/issues, create branches, push verified files, open Draft PRs via `github` MCP | Local repo cloning, file editing, building, or testing on the Brain instance |
+| **Hands** | `code-interpreter-v1` sandbox (`ap-guangzhou`) via `ags-code` MCP | **None** (zero GitHub credentials) | `git clone` over HTTPS, edit files, install Go, run `go test -v`, return outputs | Reading or receiving any GitHub token; pushing directly to GitHub |
 
-**Hands** receives clone, edit, and test instructions through `ags-code` MCP at `https://mcp.ap-guangzhou.tencentags.com/code`, which starts an isolated `code-interpreter-v1` sandbox in `ap-guangzhou`. It runs `git clone`, applies the edits, installs Go, runs `go test -v`, and returns the file contents and test output. It holds no GitHub credential: even hostile code inside the sandbox cannot read the PAT, because the PAT is injected only by the platform into the Brain's outbound GitHub MCP requests.
+This boundary is enforced in the harness system prompt ([system-prompt.md](./system-prompt.md)), uploaded via `--system-prompt @system-prompt.md` and shipped with the harness revision — so every session starts with the same rules.
 
-That separation is not a convention the model is asked to improvise. It is written into the harness system prompt in [system-prompt.md](./system-prompt.md), which is uploaded with `--system-prompt @system-prompt.md`: the Brain must use `github` MCP for every GitHub operation and must delegate every shell, file, and test action to `ags-code`, and it must never move a token into the sandbox. Because the prompt ships with the harness revision, every session of this harness starts with the same rules.
-
-The two regions are intentional. The harness lives in `ap-chongqing` with your models and VPC; the code sandbox lives where the official AGS Code Execution endpoint is served.
+The two regions are intentional: the Brain harness lives in `ap-chongqing` alongside your model provider and VPC, while Hands runs in `ap-guangzhou`, where the official `AGS 代码执行` MCP endpoint is hosted.
 
 ## Additional prerequisites
 
@@ -42,6 +43,8 @@ For the AGS API Key you have two options:
   - `agr apikey delete <key-id> --region ap-guangzhou` has **no** `--yes` flag; it deletes immediately.
 
 ## 1. Set environment variables and run preflight
+
+Replace `replace-with-your-github-user` with the GitHub username that owns your fork of `ags-cli` before running:
 
 ```bash
 set -a
@@ -108,7 +111,7 @@ mcp   AGS 代码执行     MARKETPLACE/rec-********/rv-********  <version>      
 ...
 ```
 
-Both servers need your own credential, and both live in this region's market. Inspect each one; replace `rec-replace-me` with the Record ID shown above:
+Both servers require your own credentials and are listed in this region's market. Each `REFERENCE` value has the format `MARKETPLACE/<record-id>/<version-id>` — copy the middle `rec-...` segment for each server into the exports below, then inspect both entries:
 
 ```bash
 export GITHUB_RECORD_ID='rec-replace-me'
@@ -166,7 +169,7 @@ CREDENTIAL_PROVIDER_ID=$(python3 ../scripts/resources.py create brain-hands cred
 
 Keep the user ID `brain-hands` and the two scope names exactly as written. They appear in `--mcp-credential` below, and `scripts/resources.py cleanup brain-hands` uses the same pairs to delete both secrets.
 
-Store the GitHub PAT. Run this in an interactive terminal and paste the token at the hidden prompt: Bash passes it to `agr` over stdin without a trailing newline, so the token never enters shell history or a process argument list.
+Store the GitHub PAT. Run this in an **interactive terminal** and paste the token at the hidden prompt — Bash streams it to `agr` over stdin without a trailing newline, so the token never enters shell history or process arguments. (If a coding agent or non-interactive script runs this tutorial, pause here for human entry or pipe the secret from a managed secret store directly into `agr credential secret set ... --from-stdin`, because the `[[ ! -t 0 ]]` guard intentionally exits outside a TTY.)
 
 ```bash
 bash -c '
@@ -300,7 +303,7 @@ agr harness create \
 
 Keep `${credential}` inside single quotes so the shell does not expand it. The platform replaces it when the Brain calls the MCP server, and the value is never written into the harness or its revisions.
 
-Create the harness and wait for revision 1. Publishing creates the Sandbox Tool and the Deployment, so expect a few minutes:
+Create the harness and wait for revision 1. Publishing provisions the Sandbox Tool and Deployment, which typically takes **2–4 minutes** (set a generous command timeout if running from an agent or script):
 
 ```bash
 HARNESS_ID=$(python3 ../scripts/resources.py create brain-hands harness \
@@ -347,9 +350,9 @@ Local proxy:  agr harness proxy hns-********
 
 ## 6. Turn 1: inspect in Brain, implement and test in Hands
 
-The workflow is two turns on purpose. Turn 1 is a review gate: the Brain reads the repository through `github` MCP, the Hands sandbox clones, edits, installs Go, and runs the tests, and the harness reports `git status --short`, the full new test file content, and the test output without pushing anything. You review the new file and test output, then Turn 2 publishes.
+The workflow is split into two turns on purpose. Turn 1 acts as a **human review gate**: Brain reads the repository through `github` MCP, Hands clones, edits, installs Go, and runs `go test`, and the harness returns `git status --short`, the complete new test file, and the test output — without pushing anything. Review the output (if an agent is driving this tutorial, pause and show the new file and test result to the user) before running Turn 2.
 
-Turn 1 takes several minutes because it installs a Go toolchain and warms the module cache inside a fresh sandbox. Allocate a per-run temporary directory (`RUN_DIR`) so concurrent terminals cannot overwrite each other's envelopes, send the prompt on stdin, and save the JSON output:
+Turn 1 typically takes **5–10 minutes** on a fresh sandbox because it downloads Go and warms the Go module cache. Allocate a per-run directory (`RUN_DIR`) so concurrent terminals cannot overwrite each other's envelopes, then send the prompt on stdin and save the JSON output:
 
 ```bash
 RUN_DIR=$(mktemp -d) && export RUN_DIR
@@ -365,7 +368,7 @@ PROMPT
 
 The `\$PATH` escape keeps `$PATH` for the sandbox instead of expanding it locally.
 
-Inspect the tool calls and the full reply. `codemode` entries are the harness's own JavaScript wrapper around an MCP call; the snippet below prints every `mcp__...` call, explicitly checks for any non-`codemode`, non-`mcp__` Brain-local tool calls, and prints the reply so you can review the new test file before Turn 2 (falling back to `Failure.Details` if the turn errored or timed out):
+Inspect the Turn 1 result. The script below checks three things: (1) turn status and session/affinity IDs, (2) every `mcp__*` tool call plus an explicit check for any Brain-local tool calls (`codemode` is just the harness's built-in wrapper around MCP calls), and (3) the full reply so you can review the new test file before Turn 2. If the turn errored or timed out, it automatically falls back to `Failure.Details`:
 
 ```bash
 python3 - <<'PY'
@@ -473,7 +476,7 @@ PY
 ) && eval "$TURN1_IDS"
 ```
 
-Send the publishing turn. The `test -n` guards refuse to run if `RUN_DIR` or either ID is empty (otherwise `agr` would start a brand-new session instead of reusing Turn 1). The turn reads the verified bytes back from Hands, then uses only `github` MCP to branch, push, and open the pull request:
+Send the publishing turn (typically **1–4 minutes**). The `test -n` guards refuse to run if `RUN_DIR` or either ID is empty, preventing `agr` from silently starting a brand-new session. Brain reads the verified file back from Hands and uses only `github` MCP to branch, push, and open the Draft PR:
 
 ```bash
 test -n "${RUN_DIR:-}" && test -n "${SESSION_ID:-}" && test -n "${AFFINITY_ID:-}" &&
@@ -488,7 +491,7 @@ Report the branch name, commit SHA, and pull request URL.
 PROMPT
 ```
 
-Verify the same way you would verify a colleague's PR: open the URL and check the draft badge, the base branch, the single changed file, and the CI check statuses. Inspect the tool calls and reply tail first (falling back to `Failure.Details` so partial tool calls remain visible even if the turn hit `PROMPT_TIMEOUT`):
+Verify the result the same way you would review a colleague's PR: check the draft badge, base branch, single changed file, and CI check statuses. The script below checks three things — turn status, the MCP/Brain-local tool-call sequence, and the trailing 1,200 characters of the reply — falling back to `Failure.Details` if the turn hit `PROMPT_TIMEOUT`:
 
 ```bash
 python3 - <<'PY'
@@ -555,6 +558,12 @@ gh pr close --repo "$GITHUB_OWNER/ags-cli" "test/brain-hands-$HARNESS_NAME_SUFFI
 ```
 
 The temporary Hands sandbox in `ap-guangzhou` needs no action: it stops on its own after the inactivity timeout, which the workflow above refreshes to 600 seconds with `set_sandbox_timeout`.
+
+Optionally remove the local temporary directory holding `turn1.json` and `turn2.json`:
+
+```bash
+test -n "${RUN_DIR:-}" && rm -rf "$RUN_DIR"
+```
 
 ## Troubleshooting
 

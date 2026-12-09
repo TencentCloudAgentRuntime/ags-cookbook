@@ -1,10 +1,10 @@
 # Brain-Hands：把 GitHub 凭据隔离在构建沙箱之外的编码 Agent
 
-本教程创建一个托管 Harness，让它像一个小型软件团队那样工作。**Brain** 就是 Harness 本身（`pi@1.3.0` 搭配 TokenHub `hy4` 模型），它通过工具市场中的两个官方 MCP 服务调用外部世界：**GitHub** 和 **AGS 代码执行**。Brain 用 GitHub MCP 服务读取仓库和 Issue，把所有克隆、编辑、构建和测试交给隔离的代码沙箱，最后用验证过的文件创建 Draft Pull Request。
+本教程用托管 Harness 搭一个像小团队一样分工的编码 Agent：**Brain**（`pi@1.3.0` + TokenHub `hy4`）接入工具市场里的两个官方 MCP 服务——**GitHub** 和 **AGS 代码执行**。Brain 通过 GitHub MCP 读取仓库和 Issue，把克隆、改代码、装工具链和跑测试全部交给隔离沙箱（**Hands**），等测试通过后再用验证好的文件创建 Draft Pull Request。
 
-这样拆分的目的在于最小权限。GitHub 个人访问令牌只由 Brain 呈现给 GitHub MCP 端点；运行不可信仓库代码的构建沙箱永远拿不到它，因此恶意的 `Makefile`、`go:generate` 步骤或测试脚本无法窃取一个有推送权限的凭据。
+这种拆分的核心是**最小权限**：GitHub 个人访问令牌（PAT）只在 Brain 调用 GitHub MCP 时由平台动态注入，永远不会进入执行仓库代码的构建沙箱。即便仓库里的 `Makefile`、`go:generate` 或测试脚本是恶意的，也窃取不到仓库的推送权限。
 
-开始前，请完成公共[前置条件](../README_zh.md#前置条件)和[配置](../README_zh.md#配置)。所有命令都在本场景目录下执行。示例输出中的账号、资源 ID、时间、请求 ID 和令牌均已脱敏。
+完整跑通预计需要 **10–15 分钟**，最终会在你自己的 `ags-cli` fork 上产出一个真实 Draft PR，文末第 8 步可一键清理全部云资源。动手前请先完成公共[前置条件](../README_zh.md#前置条件)和[配置](../README_zh.md#配置)，并在本场景目录下执行所有命令。示例输出中的账号、资源 ID、时间、请求 ID 和令牌均已脱敏。
 
 ## 架构
 
@@ -16,13 +16,14 @@ flowchart LR
     H -->|"git clone over HTTPS, edit, build, test; no GitHub credential"| G
 ```
 
-**Brain** 负责规划改动，通过 `https://api.githubcopilot.com/mcp/` 上的 `github` MCP 读取仓库文件和 Issue，创建分支，推送验证过的确切字节，并创建 Draft Pull Request。它从不在自己的实例上克隆仓库、编辑文件或运行构建。
+| 角色 | 运行位置 | 持有凭据 | 允许的操作 | 禁止的操作 |
+| --- | --- | --- | --- | --- |
+| **Brain** | 托管 Harness（`ap-chongqing`） | 托管 GitHub PAT + AGS API Key（调用 MCP 时由平台按需注入） | 规划改动，通过 `github` MCP 读文件/Issue、建分支、推文件、开 Draft PR | 在 Brain 实例本地克隆仓库、改代码或跑构建测试 |
+| **Hands** | `code-interpreter-v1` 沙箱（`ap-guangzhou`，经 `ags-code` MCP 调度） | **无**（零 GitHub 凭据） | 通过 HTTPS 克隆公开仓库、改代码、装 Go、跑 `go test -v` 并返回结果 | 读取或接收任何 GitHub 令牌；直接向 GitHub 推送代码 |
 
-**Hands** 通过 `https://mcp.ap-guangzhou.tencentags.com/code` 上的 `ags-code` MCP 接收克隆、编辑和测试指令，该服务在 `ap-guangzhou` 启动隔离的 `code-interpreter-v1` 沙箱。它在沙箱内执行 `git clone`、应用改动、安装 Go、运行 `go test -v`，然后把文件内容和测试输出返回给 Brain。Hands 不持有任何 GitHub 凭据：即使沙箱内的代码有恶意，也读不到 PAT，因为平台只会把 PAT 注入到 Brain 发往 GitHub MCP 服务的出站请求中。
+这种边界不靠临场口头约定，而是固化在 [system-prompt.md](./system-prompt.md) 中，通过 `--system-prompt @system-prompt.md` 随 Harness 修订一起发布——因此每次新会话启动都强制遵循同一套规则。
 
-这种分工不是让模型临场把握的约定，而是写在 [system-prompt.md](./system-prompt.md) 里的 Harness 系统提示词，通过 `--system-prompt @system-prompt.md` 上传：Brain 必须用 `github` MCP 完成所有 GitHub 操作，必须把所有 shell、文件和测试动作交给 `ags-code`，并且绝不能把任何令牌放进沙箱。提示词随 Harness 修订一起发布，因此这个 Harness 的每个会话启动时都带着同样的规则。
-
-两个地域的划分是有意为之：Harness 在 `ap-chongqing` 与你的模型和 VPC 放在一起；代码沙箱放在官方 AGS 代码执行端点提供服务的地域。
+跨地域部署是有意为之：Brain 留在 `ap-chongqing`，和你的模型服务、VPC 放在一起；Hands 运行在官方 `AGS 代码执行` MCP 端点所在的 `ap-guangzhou`。
 
 ## 额外前置条件
 
@@ -42,6 +43,8 @@ AGS API Key 有两种做法：
   - `agr apikey delete <key-id> --region ap-guangzhou` **没有** `--yes` 参数，会直接删除。
 
 ## 1. 设置环境变量并运行预检
+
+执行前，请先将 `replace-with-your-github-user` 替换为拥有 `ags-cli` fork 的 GitHub 用户名：
 
 ```bash
 set -a
@@ -108,7 +111,7 @@ mcp   AGS 代码执行     MARKETPLACE/rec-********/rv-********  <version>      
 ...
 ```
 
-两个服务都需要你自己的凭据，并且都已在该地域的工具市场上架。分别查看详情；把 `rec-replace-me` 换成上表中的 Record ID：
+两个服务都需要你自己的凭据，且均已在当前地域上架。上表 `REFERENCE` 列的格式为 `MARKETPLACE/<record-id>/<version-id>`——把各自中间那段 `rec-...` 填入下面两行，然后查看详情：
 
 ```bash
 export GITHUB_RECORD_ID='rec-replace-me'
@@ -166,7 +169,7 @@ CREDENTIAL_PROVIDER_ID=$(python3 ../scripts/resources.py create brain-hands cred
 
 请原样保留用户 ID `brain-hands` 和两个 scope 名称。它们会出现在下面的 `--mcp-credential` 中，`scripts/resources.py cleanup brain-hands` 也用同样的组合删除这两份密钥。
 
-保存 GitHub PAT。请在交互式终端运行这段命令，在隐藏输入的提示中粘贴令牌：Bash 通过 stdin 把原值传给 `agr`，不附加换行，因此令牌不会进入 shell 历史或进程参数列表。
+保存 GitHub PAT。请在**交互式终端**运行下面命令并在隐藏提示中粘贴令牌：Bash 通过 stdin 原样传给 `agr`（不附加换行），令牌不会落入 shell 历史或进程参数列表。（如果是 Coding Agent 或非交互脚本代跑本教程，请在此暂停交由人工输入，或从受控凭据库直接通过管道传入 `agr credential secret set ... --from-stdin`——脚本里的 `[[ ! -t 0 ]]` 会在无 TTY 时主动退出。）
 
 ```bash
 bash -c '
@@ -300,7 +303,7 @@ agr harness create \
 
 `${credential}` 必须写在单引号里，避免被 shell 展开。平台在 Brain 调用 MCP 服务时替换它，密钥值不会写进 Harness 或其修订。
 
-创建 Harness 并等待修订 1。发布会创建 Sandbox Tool 和 Deployment，通常需要几分钟：
+创建 Harness 并等待修订 1 发布。首次发布会拉起底层的 Sandbox Tool 和 Deployment，通常耗时 **2–4 分钟**（如由 Agent 或脚本执行，请给足命令超时）：
 
 ```bash
 HARNESS_ID=$(python3 ../scripts/resources.py create brain-hands harness \
@@ -347,9 +350,9 @@ Local proxy:  agr harness proxy hns-********
 
 ## 6. 第一轮：Brain 检查，Hands 实现并测试
 
-工作流刻意分为两轮。第一轮是一个评审关口：Brain 通过 `github` MCP 读取仓库，Hands 沙箱完成克隆、编辑、安装 Go 并运行测试，Harness 报告 `git status --short`、新建测试文件的完整内容以及测试输出，但不推送任何内容。你评审完新文件和测试结果后，再由第二轮发布。
+整个流程刻意拆成两轮，把第一轮做成**人工评审关口**：Brain 通过 `github` MCP 读仓库，Hands 沙箱完成克隆、改代码、装 Go 并跑 `go test`，最后只汇报 `git status --short`、新建测试文件的完整内容以及测试输出，不会推送任何内容。确认无误后（若由 Agent 代跑，请在此暂停并将新文件与测试结果展示给用户确认），再进入第二轮发布。
 
-第一轮需要几分钟，因为它要在全新的沙箱中安装 Go 工具链并预热模块缓存。先为本次运行分配独立临时目录（`RUN_DIR`），避免并发终端互相覆盖输出信封，再通过 stdin 发送提示词并保存 JSON 结果：
+第一轮在全新沙箱中需要下载 Go 工具链并预热模块缓存，通常耗时 **5–10 分钟**。先分配本次运行专属的临时目录（`RUN_DIR`），避免多个并发终端互相覆盖输出信封，再通过 stdin 发送提示词并保存 JSON 结果：
 
 ```bash
 RUN_DIR=$(mktemp -d) && export RUN_DIR
@@ -365,7 +368,7 @@ PROMPT
 
 `\$PATH` 的转义保证 `$PATH` 留给沙箱使用，而不是在本地展开。
 
-查看工具调用和完整回复。`codemode` 条目是 Harness 自己在 MCP 调用外层包的一层 JavaScript；下面的片段会打印所有 `mcp__...` 调用、显式检查是否存在非 `codemode` 且非 `mcp__` 的 Brain 本地工具调用，并打印回复内容以便你在第二轮前评审新测试文件（如果该轮出错或超时，也会自动回退读取 `Failure.Details`）：
+检查第一轮结果。下面这段脚本帮你核对三件事：① 执行状态与会话/亲和 ID；② 所有 `mcp__*` 调用清单，以及是否出现越权的 Brain 本地工具调用（`codemode` 只是 Harness 包在 MCP 调用外层的内置包装）；③ 打印完整回复供你在第二轮前评审新测试文件。如果该轮出错或超时，脚本会自动回退读取 `Failure.Details`：
 
 ```bash
 python3 - <<'PY'
@@ -473,7 +476,7 @@ PY
 ) && eval "$TURN1_IDS"
 ```
 
-发送发布轮。命令开头的 `test -n` 会在 `RUN_DIR` 或任一 ID 为空时拒绝执行（避免 `agr` 在空 `--session-id` 下静默创建新会话而绕过第一轮）。这一轮先从 Hands 读回验证过的字节，然后只用 `github` MCP 创建分支、推送并创建 Pull Request：
+发送发布轮（通常耗时 **1–4 分钟**）。开头的 `test -n` 会在 `RUN_DIR` 或任一 ID 为空时拒绝执行，防止 `agr` 在空 `--session-id` 下静默新开会话。这一轮先从 Hands 读回刚验证通过的文件内容，再只用 `github` MCP 建分支、推文件并创建 Draft PR：
 
 ```bash
 test -n "${RUN_DIR:-}" && test -n "${SESSION_ID:-}" && test -n "${AFFINITY_ID:-}" &&
@@ -488,7 +491,7 @@ Report the branch name, commit SHA, and pull request URL.
 PROMPT
 ```
 
-按审核同事 PR 的方式核实：打开链接，检查 draft 标记、base 分支、唯一改动的文件以及 CI 检查状态。先查看工具调用和回复末尾（即使该轮触发 `PROMPT_TIMEOUT`，也会回退读取 `Failure.Details`，确保已完成的部分工具调用可见）：
+像审核同事的 PR 一样验收：核对 draft 标记、base 分支、唯一改动文件以及 CI 检查状态。下面脚本帮你查三件事——执行状态、MCP 与 Brain 本地工具调用顺序、以及回复末尾 1,200 字符（触发 `PROMPT_TIMEOUT` 时自动回退读取 `Failure.Details`，保留已完成的部分工具调用）：
 
 ```bash
 python3 - <<'PY'
@@ -555,6 +558,12 @@ gh pr close --repo "$GITHUB_OWNER/ags-cli" "test/brain-hands-$HARNESS_NAME_SUFFI
 ```
 
 `ap-guangzhou` 中的临时 Hands 沙箱无需处理：它会在空闲超时后自行停止，上面的工作流通过 `set_sandbox_timeout` 把该超时刷新为 600 秒。
+
+如需顺手清理本地保存 `turn1.json` 和 `turn2.json` 的临时目录：
+
+```bash
+test -n "${RUN_DIR:-}" && rm -rf "$RUN_DIR"
+```
 
 ## 常见问题
 
