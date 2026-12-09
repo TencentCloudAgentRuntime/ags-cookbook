@@ -14,7 +14,11 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parent.parent
-SCENARIOS = ("simple", "revisions", "connect", "tool-market", "scaling-session")
+SCENARIOS = ("simple", "revisions", "connect", "tool-market", "scaling-session", "brain-hands")
+CREDENTIAL_SECRETS = {
+    "tool-market": (("harness-market", "github"),),
+    "brain-hands": (("brain-hands", "github"), ("brain-hands", "ags-code")),
+}
 RESOURCES = {
     "model-provider": (["model-provider"], "ModelProvider", "ModelProviderId"),
     "harness": (["harness"], "Harness", "HarnessId"),
@@ -273,13 +277,14 @@ def cleanup(args, path, state):
         provider = state["ProviderId"]
         provider_info = call(region, ["credential", "provider", "get", provider], allow_missing=True)
         if provider_info is not None:
-            metadata = call(region, ["credential", "secret", "list", "--credential-provider-id", provider,
-                                     "--user-ids", "harness-market", "--filter", "scope=github"])
-            if "TotalCount" not in metadata:
-                raise RuntimeError("Secret metadata is incomplete; keep the provider and retry cleanup.")
-            if metadata["TotalCount"]:
-                call(region, ["credential", "secret", "delete", "--credential-provider-id", provider,
-                              "--user-id", "harness-market", "--scope", "github"], allow_missing=True)
+            for user_id, scope in CREDENTIAL_SECRETS.get(args.scenario, (("harness-market", "github"),)):
+                metadata = call(region, ["credential", "secret", "list", "--credential-provider-id", provider,
+                                         "--user-ids", user_id, "--filter", f"scope={scope}"])
+                if "TotalCount" not in metadata:
+                    raise RuntimeError("Secret metadata is incomplete; keep the provider and retry cleanup.")
+                if metadata["TotalCount"]:
+                    call(region, ["credential", "secret", "delete", "--credential-provider-id", provider,
+                                  "--user-id", user_id, "--scope", scope], allow_missing=True)
             if provider_info.get("Status") != "DISABLED":
                 call(region, ["credential", "provider", "update", provider, "--status", "DISABLED"])
             remove(region, ["credential", "provider", "delete", provider], ["credential", "provider", "get", provider])

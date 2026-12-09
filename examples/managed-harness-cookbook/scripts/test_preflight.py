@@ -76,6 +76,20 @@ class PreflightTests(unittest.TestCase):
         self.assertIn("AGR_ROLE_ARN", result.stderr)
         self.assertFalse(self.calls.exists())
 
+    def test_brain_hands_passes_with_valid_env_and_preview_cli(self):
+        result = self.run_preflight("brain-hands")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        self.assertIn("Preflight passed: brain-hands (ap-chongqing).", result.stdout)
+        self.assertIn("doctor --region ap-chongqing -o text", self.calls.read_text())
+
+    def test_brain_hands_still_rejects_a_placeholder_suffix(self):
+        self.env["HARNESS_NAME_SUFFIX"] = "your-name"
+        result = self.run_preflight("brain-hands")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("HARNESS_NAME_SUFFIX", result.stderr)
+        self.assertFalse(self.calls.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

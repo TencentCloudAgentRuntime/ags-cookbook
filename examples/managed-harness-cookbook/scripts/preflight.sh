@@ -2,12 +2,12 @@
 set -euo pipefail
 
 case "${1:-}" in
-  simple|revisions|connect|tool-market|scaling-session) scenario="$1" ;;
+  simple|revisions|connect|tool-market|scaling-session|brain-hands) scenario="$1" ;;
   -h|--help)
     echo 'Usage: bash scripts/preflight.sh <scenario>'
     echo 'Example: make preflight SCENARIO=simple'
     exit 0 ;;
-  *) echo 'Choose simple, revisions, connect, tool-market or scaling-session.' >&2; exit 2 ;;
+  *) echo 'Choose simple, revisions, connect, tool-market, scaling-session or brain-hands.' >&2; exit 2 ;;
 esac
 
 for command in agr python3; do

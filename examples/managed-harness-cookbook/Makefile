@@ -22,3 +22,4 @@ run:
 	@echo "  connect"
 	@echo "  tool-market"
 	@echo "  scaling-session"
+	@echo "  brain-hands"

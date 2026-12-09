@@ -339,6 +339,88 @@ class ResourceTests(unittest.TestCase):
         self.assertTrue(state["Cleaned"])
         self.assertFalse(any(call[:3] == ["credential", "provider", "update"] for call in calls))
 
+    def test_brain_hands_cleanup_deletes_both_managed_secrets(self):
+        args = argparse.Namespace(scenario="brain-hands", yes=True, dry_run=False)
+        state = self.bound_state(ProviderId="agc-owned")
+        secrets = {("brain-hands", "github"), ("brain-hands", "ags-code")}
+        provider = {"status": "ENABLED"}
+        calls = []
+
+        def execute(region, command):
+            calls.append(command)
+            success = lambda data: (0, {"Status": "succeeded", "Data": data})
+            not_found = (1, {"Status": "failed", "Failure": {"Code": "PROVIDER_NOT_FOUND", "Kind": "not_found"}})
+            if command[:3] == ["credential", "provider", "get"]:
+                if provider.get("deleted"):
+                    return not_found
+                return success({"ProviderId": "agc-owned", "Status": provider["status"]})
+            if command[:3] == ["credential", "secret", "list"]:
+                pair = (command[command.index("--user-ids") + 1], command[command.index("--filter") + 1].split("=", 1)[1])
+                if pair not in secrets:
+                    return success({"TotalCount": 0, "ManagedSecretSet": []})
+                return success({"TotalCount": 1, "ManagedSecretSet": [{"UserId": pair[0], "Scope": pair[1]}]})
+            if command[:3] == ["credential", "secret", "delete"]:
+                secrets.discard((command[command.index("--user-id") + 1], command[command.index("--scope") + 1]))
+                return success({})
+            if command[:3] == ["credential", "provider", "update"]:
+                provider["status"] = "DISABLED"
+                return success({})
+            if command[:3] == ["credential", "provider", "delete"]:
+                provider["deleted"] = True
+                return success({})
+            return success({})
+
+        with patch.object(resources, "execute", side_effect=execute), redirect_stdout(io.StringIO()):
+            resources.cleanup(args, self.path, state)
+        self.assertTrue(state["Cleaned"])
+        self.assertFalse(secrets)
+        self.assertTrue(provider.get("deleted"))
+        self.assertEqual(
+            [(call[call.index("--user-ids") + 1], call[call.index("--filter") + 1])
+             for call in calls if call[:3] == ["credential", "secret", "list"]],
+            [("brain-hands", "scope=github"), ("brain-hands", "scope=ags-code")])
+        self.assertEqual(
+            [call for call in calls if call[:3] == ["credential", "secret", "delete"]],
+            [["credential", "secret", "delete", "--credential-provider-id", "agc-owned",
+              "--user-id", "brain-hands", "--scope", "github"],
+             ["credential", "secret", "delete", "--credential-provider-id", "agc-owned",
+              "--user-id", "brain-hands", "--scope", "ags-code"]])
+
+    def test_brain_hands_cleanup_skips_absent_secrets_and_repeats(self):
+        args = argparse.Namespace(scenario="brain-hands", yes=True, dry_run=False)
+        state = self.bound_state(ProviderId="agc-owned")
+        provider_exists = True
+        calls = []
+
+        def execute(region, command):
+            nonlocal provider_exists
+            calls.append(command)
+            success = lambda data: (0, {"Status": "succeeded", "Data": data})
+            not_found = (1, {"Status": "failed", "Failure": {"Code": "PROVIDER_NOT_FOUND", "Kind": "not_found"}})
+            if not provider_exists:
+                return not_found
+            if command[:3] == ["credential", "secret", "list"]:
+                return success({"TotalCount": 0, "ManagedSecretSet": []})
+            if command[:3] == ["credential", "secret", "delete"]:
+                self.fail("cleanup must not delete a secret that is already absent")
+            if command[:3] == ["credential", "provider", "delete"]:
+                provider_exists = False
+                return success({})
+            return success({})
+
+        with patch.object(resources, "execute", side_effect=execute), redirect_stdout(io.StringIO()):
+            resources.cleanup(args, self.path, state)
+            first_count = len(calls)
+            resources.cleanup(args, self.path, state)
+        self.assertTrue(state["Cleaned"])
+        self.assertFalse(provider_exists)
+        self.assertEqual(
+            [(call[call.index("--user-ids") + 1], call[call.index("--filter") + 1])
+             for call in calls if call[:3] == ["credential", "secret", "list"]],
+            [("brain-hands", "scope=github"), ("brain-hands", "scope=ags-code")])
+        self.assertIn(["credential", "provider", "update", "agc-owned", "--status", "DISABLED"], calls)
+        self.assertFalse(any("delete" in call for call in calls[first_count:]))
+
 
 if __name__ == "__main__":
     unittest.main()
