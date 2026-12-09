@@ -1,4 +1,4 @@
-# Brain-Hands：把 GitHub 凭据隔离在构建沙箱之外的编码 Agent
+# Coding Agent 示例：连接 GitHub 完成一个代码任务并提交 PR
 
 本教程用托管 Harness 搭一个像小团队一样分工的编码 Agent：**Brain**（`pi@1.3.0` + TokenHub `hy4`）接入工具市场里的两个官方 MCP 服务——**GitHub** 和 **AGS 代码执行**。Brain 通过 GitHub MCP 读取仓库和 Issue，把克隆、改代码、装工具链和跑测试全部交给隔离沙箱（**Hands**），等测试通过后再用验证好的文件创建 Draft Pull Request。
 

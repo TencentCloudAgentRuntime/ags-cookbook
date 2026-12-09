@@ -1,4 +1,4 @@
-# Brain-Hands: a coding agent that keeps GitHub credentials out of the build sandbox
+# Coding Agent Example: Connect GitHub to Complete a Code Task and Open a PR
 
 This tutorial builds a managed harness that works like a small software team: a **Brain** (`pi@1.3.0` + TokenHub `hy4`) connected to two official tool market MCP servers — **GitHub** and **AGS 代码执行** (AGS Code Execution). The Brain reads a repository through GitHub MCP, delegates every clone, edit, build, and test to an isolated code sandbox (**Hands**), and opens a Draft Pull Request with the verified code.
 
