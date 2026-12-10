@@ -177,7 +177,7 @@ CREDENTIAL_PROVIDER_ID=$(python3 ../scripts/resources.py create brain-hands cred
 
 请原样保留用户 ID `brain-hands` 和两个 scope 名称。它们会出现在下面的 `--mcp-credential` 中，`scripts/resources.py cleanup brain-hands` 也用同样的组合删除这两份密钥。
 
-保存 GitHub PAT。请在**交互式终端**运行下面命令并在隐藏提示中粘贴令牌：Bash 通过 stdin 原样传给 `agr`（不附加换行），令牌不会落入 shell 历史或进程参数列表。（如果是 Coding Agent 或非交互脚本代跑本教程，请在此暂停交由人工输入，或从受控凭据库直接通过管道传入 `agr credential secret set ... --from-stdin`——脚本里的 `[[ ! -t 0 ]]` 会在无 TTY 时主动退出。）
+保存 GitHub PAT。请在**交互式终端**运行下面命令并在隐藏提示中粘贴令牌：Bash 通过 stdin 原样传给 `agr`（不附加换行），令牌不会落入 shell 历史或进程参数列表。（如果是 Coding Agent 或非交互脚本代跑本教程，请在此暂停交由人工输入，或从受控凭据库经 `tr -d '\r\n'` 去除末尾换行后通过管道传入 `agr credential secret set ... --from-stdin`——脚本里的 `[[ ! -t 0 ]]` 会在无 TTY 时主动退出。）
 
 ```bash
 bash -c '
@@ -261,6 +261,7 @@ agr harness create \
   --mcp-credential "github=$CREDENTIAL_PROVIDER_ID/brain-hands/github" \
   --mcp-credential "ags-code=$CREDENTIAL_PROVIDER_ID/brain-hands/ags-code" \
   --mcp-header 'github:Authorization=Bearer ${credential}' \
+  --mcp-header 'github:X-MCP-Tools=get_file_contents,create_branch,push_files,create_or_update_file,create_pull_request,list_pull_requests,pull_request_read,list_commits,list_branches,issue_read' \
   --mcp-header 'ags-code:X-API-KEY=${credential}' \
   --role-arn "$AGR_ROLE_ARN" \
   --subnet-id "$HARNESS_SUBNET_ID" \
@@ -268,7 +269,7 @@ agr harness create \
   --dry-run -o json
 ```
 
-`Data.Request` 会展示 AGR Session Space、两个 MCP 服务、两个凭据引用和占位请求头，方便你在真正发布前逐项核对：
+`Data.Request` 会展示 AGR Session Space、两个 MCP 服务、两个凭据引用和占位请求头（其中 `X-MCP-Tools` 按最小权限将 GitHub MCP 范围收窄为本场景所需的仓库与 PR 工具），方便你在真正发布前逐项核对：
 
 ```json
 {
@@ -287,7 +288,10 @@ agr harness create \
           "Name": "github",
           "Source": {"Registry": {"RegistryId": "MARKETPLACE", "RecordId": "rec-********", "VersionId": "rv-********"}},
           "Credential": {"CredentialProviderId": "agc-********", "UserId": "brain-hands", "Scope": "github"},
-          "Headers": [{"Name": "Authorization", "Value": "Bearer ${credential}"}]
+          "Headers": [
+            {"Name": "Authorization", "Value": "Bearer ${credential}"},
+            {"Name": "X-MCP-Tools", "Value": "get_file_contents,create_branch,push_files,create_or_update_file,create_pull_request,list_pull_requests,pull_request_read,list_commits,list_branches,issue_read"}
+          ]
         },
         {
           "Name": "ags-code",
@@ -313,7 +317,7 @@ agr harness create \
 
 `${credential}` 必须写在单引号里，避免被 shell 展开。平台在 Brain 调用 MCP 服务时替换它，密钥值不会写进 Harness 或其修订。
 
-创建 Harness 并等待修订 1 发布。首次发布会拉起底层的 Sandbox Tool 和 Deployment，通常耗时 **2–4 分钟**（如由 Agent 或脚本执行，请给足命令超时）：
+创建 Harness 并等待修订 1 发布。首次发布会拉起底层的 Sandbox Tool 和 Deployment，可能需要数十秒至数分钟（如由 Agent 或脚本执行，请给足命令超时）：
 
 ```bash
 HARNESS_ID=$(python3 ../scripts/resources.py create brain-hands harness \
@@ -328,6 +332,7 @@ HARNESS_ID=$(python3 ../scripts/resources.py create brain-hands harness \
   --mcp-credential "github=$CREDENTIAL_PROVIDER_ID/brain-hands/github" \
   --mcp-credential "ags-code=$CREDENTIAL_PROVIDER_ID/brain-hands/ags-code" \
   --mcp-header 'github:Authorization=Bearer ${credential}' \
+  --mcp-header 'github:X-MCP-Tools=get_file_contents,create_branch,push_files,create_or_update_file,create_pull_request,list_pull_requests,pull_request_read,list_commits,list_branches,issue_read' \
   --mcp-header 'ags-code:X-API-KEY=${credential}' \
   --role-arn "$AGR_ROLE_ARN" \
   --subnet-id "$HARNESS_SUBNET_ID" \
@@ -335,7 +340,7 @@ HARNESS_ID=$(python3 ../scripts/resources.py create brain-hands harness \
   --wait) && export HARNESS_ID
 ```
 
-检查已发布的修订和 ACP 端点：
+检查已发布的修订和 ACP 端点。如果刚发布完首次执行 `--check` 时因首个实例仍在启动而短暂返回 `429`，等待几秒重试即可：
 
 ```bash
 agr harness status "$HARNESS_ID" --region "$AGR_REGION"
@@ -370,7 +375,7 @@ RUN_DIR=$(mktemp -d) && export RUN_DIR
 agr harness prompt "$HARNESS_ID" --region "$AGR_REGION" - --timeout 10m -o json > "$RUN_DIR/turn1.json" <<PROMPT
 Use the github MCP server to read examples/deployment-cookbook/brain-hands-session/hands/workspace_server.py from $GITHUB_OWNER/ags-cookbook on main.
 
-Then use the ags-code Hands sandbox to shallow-clone https://github.com/$GITHUB_OWNER/ags-cookbook.git into /tmp/ags-cookbook, add one focused Python standard-library unit test file examples/deployment-cookbook/brain-hands-session/hands/test_workspace_server.py covering workspace_path and the HTTP handler, and run:
+Then use the ags-code Hands sandbox to run a sparse shallow clone of https://github.com/$GITHUB_OWNER/ags-cookbook.git into /tmp/ags-cookbook checking out only examples/deployment-cookbook/brain-hands-session/hands (git clone --depth 1 --filter=blob:none --sparse ... && git -C /tmp/ags-cookbook sparse-checkout set examples/deployment-cookbook/brain-hands-session/hands), add one focused Python standard-library unit test file examples/deployment-cookbook/brain-hands-session/hands/test_workspace_server.py covering workspace_path and the HTTP handler, and run:
 cd /tmp/ags-cookbook && python3 -m unittest discover -s examples/deployment-cookbook/brain-hands-session/hands -p 'test_*.py' -v
 
 Do not install extra packages or toolchains, and do not create a branch or a pull request yet. Report git status --short, the full content of the new test file, and the exact unittest output.
@@ -452,7 +457,7 @@ Ran 13 tests in 4.551s
 OK
 ```
 
-全部 13 项标准库单测通过，过程中未安装任何额外依赖或工具链。Harness 从未把 GitHub 令牌发进沙箱，沙箱也只是通过 HTTPS 克隆了公开仓库。
+上面的示例运行通过了 13 项标准库单测（具体测试条数与方法名会随模型生成的用例而异），过程中未安装任何额外依赖或工具链。Harness 从未把 GitHub 令牌发进沙箱，沙箱也只是通过 HTTPS 克隆了公开仓库。
 
 同一个 Harness 也能处理真实的 Issue。把上面的提示词换成 Issue 链接即可：
 
@@ -576,8 +581,10 @@ test -n "${RUN_DIR:-}" && rm -rf "$RUN_DIR"
 | --- | --- |
 | 创建 Harness 时报 `INVALID_MODEL_REFERENCE` | `zsh` 把 `"$MODEL_PROVIDER_ID:hy4"` 中的 `:h` 当作修饰符，结果只剩 `.y4`。写成 `"${MODEL_PROVIDER_ID}:hy4"` |
 | 创建 AGS API Key 时报 `LimitExceeded.APIKeyQuota` | 账号密钥配额已满。复用已有密钥，或用 `agr apikey delete <key-id> --region ap-guangzhou` 删除无用密钥 |
-| `ags-code` 的 `run_command` 在大仓库克隆或耗时构建时触发约 60 秒请求上限 | 先调用 `set_sandbox_timeout`，再在沙箱内将耗时命令改为后台执行（输出写入日志文件）并轮询直至完成 |
+| `ags-code` 的 `run_command` 在仓库克隆或耗时构建时触发约 60 秒请求上限 | 仅需单个子目录时改用稀疏浅克隆（`--depth 1 --filter=blob:none --sparse`）；由于跨区 HTTPS 克隆或构建仍可能超过 60 秒，先调用 `set_sandbox_timeout`，再在沙箱内后台执行（输出写入日志文件）并轮询直至完成 |
+| 刚发布完执行 `agr harness endpoint --check` 返回 `429` | 首个实例仍在冷启动，等待几秒后重试 `--check` 即可 |
 | 第二轮 `PROMPT_TIMEOUT`，或 GitHub MCP 瞬时 `502` | `agr harness prompt` 从不重发轮次，被取消的轮次也可能已经完成。重试前先检查 GitHub 上已有的分支和 Pull Request，然后只让它补齐缺失步骤 |
 | 调用模型或 MCP 服务时报 `502 credential_resolution_failed` | 平台未能解析或注入托管凭据。请检查凭据提供商状态、对应 user ID 与 scope 是否存在，以及 VPC 子网是否具备公网出口（NAT 网关与安全组出站规则）。若仍报错，请携带 Harness ID 与 RequestId 联系腾讯云技术支持 |
-| GitHub MCP 返回 `401`，或 AGS Code MCP 返回 `400`/`401` | 令牌无效或权限不足，或者 `--mcp-credential` 中的凭据用户 ID 与 scope 和 `agr credential secret set` 时不一致。二者都必须是 `brain-hands/github` 和 `brain-hands/ags-code` |
+| GitHub MCP 返回 `401`，或 AGS Code MCP 返回 `400`/`401` | 令牌无效、末尾带换行符或权限不足，或者 `--mcp-credential` 中的用户 ID 与 scope 和 `agr credential secret set` 不一致（二者都必须是 `brain-hands/github` 和 `brain-hands/ags-code`）。非交互管道传入时请先用 `tr -d '\r\n'` 去掉换行 |
+| 会话中 GitHub MCP 未暴露可调用工具 | 确认已按第 5 步配置 `--mcp-header 'github:X-MCP-Tools=...'`，显式声明本场景所需的 GitHub MCP 工具集合 |
 | 发布时出现 `ResourceInsufficient.HAVIPQuota` | 当前 VPC 的高可用虚拟 IP（HAVIP）配额已用完。请换用有空闲配额的 VPC、清理不再使用的 HAVIP，或在控制台申请提额 |

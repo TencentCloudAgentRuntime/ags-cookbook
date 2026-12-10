@@ -177,7 +177,7 @@ CREDENTIAL_PROVIDER_ID=$(python3 ../scripts/resources.py create brain-hands cred
 
 Keep the user ID `brain-hands` and the two scope names exactly as written. They appear in `--mcp-credential` below, and `scripts/resources.py cleanup brain-hands` uses the same pairs to delete both secrets.
 
-Store the GitHub PAT. Run this in an **interactive terminal** and paste the token at the hidden prompt — Bash streams it to `agr` over stdin without a trailing newline, so the token never enters shell history or process arguments. (If a coding agent or non-interactive script runs this tutorial, pause here for human entry or pipe the secret from a managed secret store directly into `agr credential secret set ... --from-stdin`, because the `[[ ! -t 0 ]]` guard intentionally exits outside a TTY.)
+Store the GitHub PAT. Run this in an **interactive terminal** and paste the token at the hidden prompt — Bash streams it to `agr` over stdin without a trailing newline, so the token never enters shell history or process arguments. (If a coding agent or non-interactive script runs this tutorial, pause here for human entry or pipe from a managed secret store with `tr -d '\r\n'` directly into `agr credential secret set ... --from-stdin` so no trailing newline is stored, because the `[[ ! -t 0 ]]` guard intentionally exits outside a TTY.)
 
 ```bash
 bash -c '
@@ -261,6 +261,7 @@ agr harness create \
   --mcp-credential "github=$CREDENTIAL_PROVIDER_ID/brain-hands/github" \
   --mcp-credential "ags-code=$CREDENTIAL_PROVIDER_ID/brain-hands/ags-code" \
   --mcp-header 'github:Authorization=Bearer ${credential}' \
+  --mcp-header 'github:X-MCP-Tools=get_file_contents,create_branch,push_files,create_or_update_file,create_pull_request,list_pull_requests,pull_request_read,list_commits,list_branches,issue_read' \
   --mcp-header 'ags-code:X-API-KEY=${credential}' \
   --role-arn "$AGR_ROLE_ARN" \
   --subnet-id "$HARNESS_SUBNET_ID" \
@@ -268,7 +269,7 @@ agr harness create \
   --dry-run -o json
 ```
 
-`Data.Request` shows the AGR Session Space, both MCP servers, both credential references, and the placeholder headers, so you can check everything before spending a publish:
+`Data.Request` shows the AGR Session Space, both MCP servers, both credential references, and the placeholder headers (including `X-MCP-Tools`, which restricts the GitHub MCP server to only the repository and pull request tools this workflow uses), so you can check everything before spending a publish:
 
 ```json
 {
@@ -287,7 +288,10 @@ agr harness create \
           "Name": "github",
           "Source": {"Registry": {"RegistryId": "MARKETPLACE", "RecordId": "rec-********", "VersionId": "rv-********"}},
           "Credential": {"CredentialProviderId": "agc-********", "UserId": "brain-hands", "Scope": "github"},
-          "Headers": [{"Name": "Authorization", "Value": "Bearer ${credential}"}]
+          "Headers": [
+            {"Name": "Authorization", "Value": "Bearer ${credential}"},
+            {"Name": "X-MCP-Tools", "Value": "get_file_contents,create_branch,push_files,create_or_update_file,create_pull_request,list_pull_requests,pull_request_read,list_commits,list_branches,issue_read"}
+          ]
         },
         {
           "Name": "ags-code",
@@ -313,7 +317,7 @@ agr harness create \
 
 Keep `${credential}` inside single quotes so the shell does not expand it. The platform replaces it when the Brain calls the MCP server, and the value is never written into the harness or its revisions.
 
-Create the harness and wait for revision 1. Publishing provisions the Sandbox Tool and Deployment, which typically takes **2–4 minutes** (set a generous command timeout if running from an agent or script):
+Create the harness and wait for revision 1. Publishing provisions the Sandbox Tool and Deployment, which can take up to a few minutes (set a generous command timeout if running from an agent or script):
 
 ```bash
 HARNESS_ID=$(python3 ../scripts/resources.py create brain-hands harness \
@@ -328,6 +332,7 @@ HARNESS_ID=$(python3 ../scripts/resources.py create brain-hands harness \
   --mcp-credential "github=$CREDENTIAL_PROVIDER_ID/brain-hands/github" \
   --mcp-credential "ags-code=$CREDENTIAL_PROVIDER_ID/brain-hands/ags-code" \
   --mcp-header 'github:Authorization=Bearer ${credential}' \
+  --mcp-header 'github:X-MCP-Tools=get_file_contents,create_branch,push_files,create_or_update_file,create_pull_request,list_pull_requests,pull_request_read,list_commits,list_branches,issue_read' \
   --mcp-header 'ags-code:X-API-KEY=${credential}' \
   --role-arn "$AGR_ROLE_ARN" \
   --subnet-id "$HARNESS_SUBNET_ID" \
@@ -335,7 +340,7 @@ HARNESS_ID=$(python3 ../scripts/resources.py create brain-hands harness \
   --wait) && export HARNESS_ID
 ```
 
-Check the published revision and the ACP endpoint:
+Check the published revision and the ACP endpoint. If `--check` immediately after publish returns a transient `429` while the initial instance finishes starting, wait a few seconds and rerun it:
 
 ```bash
 agr harness status "$HARNESS_ID" --region "$AGR_REGION"
@@ -370,7 +375,7 @@ RUN_DIR=$(mktemp -d) && export RUN_DIR
 agr harness prompt "$HARNESS_ID" --region "$AGR_REGION" - --timeout 10m -o json > "$RUN_DIR/turn1.json" <<PROMPT
 Use the github MCP server to read examples/deployment-cookbook/brain-hands-session/hands/workspace_server.py from $GITHUB_OWNER/ags-cookbook on main.
 
-Then use the ags-code Hands sandbox to shallow-clone https://github.com/$GITHUB_OWNER/ags-cookbook.git into /tmp/ags-cookbook, add one focused Python standard-library unit test file examples/deployment-cookbook/brain-hands-session/hands/test_workspace_server.py covering workspace_path and the HTTP handler, and run:
+Then use the ags-code Hands sandbox to run a sparse shallow clone of https://github.com/$GITHUB_OWNER/ags-cookbook.git into /tmp/ags-cookbook checking out only examples/deployment-cookbook/brain-hands-session/hands (git clone --depth 1 --filter=blob:none --sparse ... && git -C /tmp/ags-cookbook sparse-checkout set examples/deployment-cookbook/brain-hands-session/hands), add one focused Python standard-library unit test file examples/deployment-cookbook/brain-hands-session/hands/test_workspace_server.py covering workspace_path and the HTTP handler, and run:
 cd /tmp/ags-cookbook && python3 -m unittest discover -s examples/deployment-cookbook/brain-hands-session/hands -p 'test_*.py' -v
 
 Do not install extra packages or toolchains, and do not create a branch or a pull request yet. Report git status --short, the full content of the new test file, and the exact unittest output.
@@ -452,7 +457,7 @@ Ran 13 tests in 4.551s
 OK
 ```
 
-All 13 standard-library tests passed with zero extra package or toolchain installs. The harness never sent the GitHub token to the sandbox, and the sandbox only cloned a public repository over HTTPS.
+The sample run above passed 13 standard-library tests with zero extra package or toolchain installs (the exact test count and method names vary with the tests the model writes). The harness never sent the GitHub token to the sandbox, and the sandbox only cloned a public repository over HTTPS.
 
 The same harness works for a real issue. Instead of the prompt above, give it the issue URL:
 
@@ -576,8 +581,10 @@ test -n "${RUN_DIR:-}" && rm -rf "$RUN_DIR"
 | --- | --- |
 | `INVALID_MODEL_REFERENCE` when creating the harness | `zsh` read `:h` in `"$MODEL_PROVIDER_ID:hy4"` as a modifier, leaving `.y4`. Write `"${MODEL_PROVIDER_ID}:hy4"` |
 | `LimitExceeded.APIKeyQuota` when creating an AGS API Key | The account's key quota is full. Reuse an existing key, or delete an unused one with `agr apikey delete <key-id> --region ap-guangzhou` |
-| `ags-code` `run_command` fails at the ~60-second request limit on a large clone or build | Call `set_sandbox_timeout` first, then run the long command asynchronously inside the sandbox (writing output to a log file) and poll until it finishes |
+| `ags-code` `run_command` fails at the ~60-second request limit on a clone or build | Use a sparse shallow clone (`--depth 1 --filter=blob:none --sparse`) when only one directory is needed; because cross-region HTTPS clones or builds can still exceed 60 seconds, call `set_sandbox_timeout` first, run the command asynchronously inside the sandbox (writing output to a log file), and poll until it finishes |
+| `agr harness endpoint --check` returns `429` right after publish | The initial instance is still warming up; wait a few seconds and rerun `--check` |
 | `PROMPT_TIMEOUT` on Turn 2, or a transient GitHub MCP `502` | `agr harness prompt` never resends a turn, and a cancelled turn may still have finished. Check existing branches and pull requests on GitHub before retrying, then ask only for the missing step |
 | `502 credential_resolution_failed` when calling a model or MCP server | The platform could not resolve or inject the managed credential. Verify that the credential provider is active, the user ID and scope exist, and the VPC subnet has outbound internet access (NAT gateway and security group egress rules). If the error persists, contact Tencent Cloud support with the Harness ID and RequestId |
-| `401` from the GitHub MCP server, or `400`/`401` from the AGS Code MCP server | The token is invalid or missing permissions, or the credential user ID and scope in `--mcp-credential` differ from the ones used with `agr credential secret set`. Both must be `brain-hands/github` and `brain-hands/ags-code` |
+| `401` from the GitHub MCP server, or `400`/`401` from the AGS Code MCP server | The token is invalid, has a trailing newline, or is missing permissions — or the credential user ID and scope in `--mcp-credential` differ from `agr credential secret set` (both must be `brain-hands/github` and `brain-hands/ags-code`). When piping secrets non-interactively, strip newlines with `tr -d '\r\n'` |
+| GitHub MCP exposes no callable tools in a session | Ensure `--mcp-header 'github:X-MCP-Tools=...'` is set as shown in step 5 to scope the exposed GitHub MCP toolset |
 | `ResourceInsufficient.HAVIPQuota` while publishing | The VPC has reached its high-availability virtual IP (HAVIP) quota. Switch to a VPC with available capacity, release unused HAVIPs, or request a quota increase |
