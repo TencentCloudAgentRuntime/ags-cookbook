@@ -18,7 +18,7 @@
 
 两个示例都需要腾讯云 API 密钥，以及 AGS 拉取镜像时扮演的角色 `ROLE_ARN`；`agentcbs-volume` 还需要数据面的 AGS API Key。
 
-每个示例用 `make setup` 安装各自依赖，`make run` 首次运行也会自动安装。
+每个示例用 `make setup` 安装各自依赖，`make run` 首次运行也会自动安装。在本目录执行 `make setup`、`make run` 只会打印两个示例的命令与 README 位置。
 
 ```bash
 cd system-disk

@@ -28,7 +28,8 @@ assumes to pull the sandbox image (`ROLE_ARN`). `agentcbs-volume` additionally
 needs an AGS API key for the data plane.
 
 Each example installs its own dependencies with `make setup`; `make run` also
-does it on the first run.
+does it on the first run. In this directory, `make setup` and `make run` only
+print the commands and READMEs of the two examples.
 
 ```bash
 cd system-disk

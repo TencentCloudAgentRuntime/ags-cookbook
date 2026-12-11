@@ -56,7 +56,7 @@
 | `custom-image-go-sdk` | 进阶 | Go | `make run` | 依赖 AGS 账号中的自定义工具 / 镜像配置 |
 | `data-analysis` | 进阶 | Python + 代码沙箱 | `make run` | 会生成多种图表与报告文件 |
 | `deployment-cookbook` | 进阶 | agr CLI + Markdown | 按场景 README 操作 | 涵盖部署、伸缩、生命周期、亲和性与长驻 Agent 工作区 |
-| [`disk-cookbook`](./disk-cookbook/README_zh.md) | 入门 | Python + AGS 云 API | 按 `system-disk` 或 `agentcbs-volume` 的 README 操作 | 系统盘：创建工具时声明、启动沙箱时覆盖；数据盘：通过存储模板挂载 AgentCBS 持久化磁盘 |
+| [`disk-cookbook`](./disk-cookbook/README_zh.md) | 进阶 | Python + AGS 云 API | 按 `system-disk` 或 `agentcbs-volume` 的 README 操作 | 系统盘：创建工具时声明、启动沙箱时覆盖；数据盘：通过存储模板挂载 AgentCBS 持久化磁盘 |
 | [`session-cookbook`](./session-cookbook/README_zh.md) | 进阶 | Docker + Node.js + Python | 按框架 README 操作 | 云端 Session 持久化，以及按版本区分的 DSH/pi 多实例切换参考实现 |
 | `dind` | 进阶 | Docker + Compose + envd + Harbor + agr | `make run` | 创建 DinD Tool，并通过 Harbor Oracle 运行真实的 Terminal-Bench Compose 任务 |
 | `envd-oci-env` | 进阶 | Bash + Docker + agr | `make run` | 复现并验证 envd 的 OCI 环境变量继承 |
