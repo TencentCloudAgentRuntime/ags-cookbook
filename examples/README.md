@@ -13,11 +13,11 @@ This directory contains runnable AGS examples. Each example keeps its own README
 ### Advanced
 
 - [`agent-registry-multi-agent`](./agent-registry-multi-agent/README.md) — discover five governed A2A agents through Agent Registry and invoke them from DeepSeek Harness
-- [`agentcbs-volume`](./agentcbs-volume/README.md) — start a custom code-interpreter sandbox with an AgentCBS disk mounted through a VolumeTemplate
 - [`agentway-cookbook`](./agentway-cookbook/README.md) — deploy, operate, and observe AgentWay through scenario-oriented Tencent AGS and TKE guides
 - `browser-agent` — browser automation agent with an OpenAI-compatible LLM backend
 - `data-analysis` — multi-context data workflow with multiple generated artifacts
 - [`deployment-cookbook`](./deployment-cookbook/README.md) — Deployment management with `agr`, from httpbin basics and a native MCP server to a persistent agent workspace
+- [`disk-cookbook`](./disk-cookbook/README.md) — sandbox storage: declare the system disk size and keep data on a persistent AgentCBS volume
 - [`session-cookbook`](./session-cookbook/README.md) — cloud Session persistence and versioned DSH/pi replica-handoff references
 - `dind` — self-starting Docker-in-Docker Tool that runs a real Terminal-Bench Compose task with Harbor Oracle
 - `envd-oci-env` — preserve OCI image environment variables when envd is PID 1
@@ -51,12 +51,12 @@ Some heavier or externally overlaid examples are exceptions, but they should sti
 | Example | Classification | Primary stack | Primary command | Notes |
 |---|---|---|---|---|
 | [`agent-registry-multi-agent`](./agent-registry-multi-agent/README.md) | advanced | Node.js + A2A + MCP + DSH | `make run`, then `make register` | Includes Registry discovery and collaboration-view DSH plugin source |
-| [`agentcbs-volume`](./agentcbs-volume/README.md) | advanced | Python + code interpreter image + AgentCBS VolumeTemplate | `make run` | Requires Tencent Cloud API credentials and an image-pull RoleArn; no image build |
 | [`agentway-cookbook`](./agentway-cookbook/README.md) | advanced | Kubernetes + Helm + Markdown | `make run` | Scenario guides for AgentWay on Tencent AGS and TKE; detailed guides are in Chinese |
 | `browser-agent` | advanced | Python + browser sandbox + LLM | `make run` | Requires OpenAI-compatible LLM backend env vars |
 | `custom-image-go-sdk` | advanced | Go | `make run` | Requires custom tool/image setup in AGS account |
 | `data-analysis` | advanced | Python + code sandbox | `make run` | Generates multiple output files |
 | [`deployment-cookbook`](./deployment-cookbook/README.md) | advanced | agr CLI + Markdown + Python | Follow a scenario README | Covers deployment, scaling, lifecycle, affinity, a native MCP server, and a persistent agent workspace |
+| [`disk-cookbook`](./disk-cookbook/README.md) | advanced | Python + AGS Cloud API | Follow `system-disk` or `agentcbs-volume` README | System disk size on the Tool and per sandbox start; a persistent AgentCBS volume through a VolumeTemplate |
 | [`session-cookbook`](./session-cookbook/README.md) | advanced | Docker + Node.js + Python | Follow a framework README | Cloud Session persistence and versioned DSH/pi replica-handoff references |
 | `dind` | advanced | Docker + Compose + envd + Harbor + agr | `make run` | Creates a DinD Tool and runs a real Terminal-Bench Compose task with Harbor Oracle |
 | `envd-oci-env` | advanced | Bash + Docker + agr | `make run` | Reproduces and validates envd OCI environment inheritance |

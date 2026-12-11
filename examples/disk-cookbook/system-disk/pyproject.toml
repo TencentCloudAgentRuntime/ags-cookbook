@@ -1,0 +1,11 @@
+[project]
+name = "system-disk"
+version = "0.1.0"
+description = "Declare the system disk size of a custom AGS sandbox"
+requires-python = ">=3.11"
+dependencies = [
+    "tencentcloud-sdk-python-common>=3.1.32",
+]
+
+[tool.uv]
+package = false

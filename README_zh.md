@@ -81,12 +81,12 @@ make example-run EXAMPLE=mini-rl
 | 示例 | 技术栈 | 说明 |
 |---|---|---|
 | [`agent-registry-multi-agent`](./examples/agent-registry-multi-agent/README_zh.md) | Node.js + A2A + MCP + DSH | 通过注册中心发现五个受治理 Agent，并运行可观察的多 Agent 交付闭环 |
-| [`agentcbs-volume`](./examples/agentcbs-volume/README_zh.md) | Python + 代码解释器镜像 + AgentCBS 存储模板 | 通过存储模板为沙箱挂载 AgentCBS 持久化磁盘 |
 | [`agentway-cookbook`](./examples/agentway-cookbook/README_zh.md) | Kubernetes + Helm + Markdown | 在 Tencent AGS 与 TKE 上部署、运维和观测 AgentWay |
 | `browser-agent` | Python + 浏览器沙箱 + LLM | 浏览器自动化 Agent |
 | `custom-image-go-sdk` | Go | 自定义镜像 / 自定义工具启动 |
 | `data-analysis` | Python + 代码沙箱 | 多 Context 数据分析 |
 | `deployment-cookbook` | agr CLI + Markdown | Deployment、伸缩、生命周期、亲和性与长驻 Agent 工作区场景 |
+| [`disk-cookbook`](./examples/disk-cookbook/README_zh.md) | Python + AGS 云 API | 沙箱存储：声明系统盘大小，以及用 AgentCBS 数据盘跨沙箱保留数据 |
 | [`session-cookbook`](./examples/session-cookbook/README_zh.md) | Docker + Node.js + Python | 云端 Session 持久化，以及按版本区分的 DSH/pi 多实例切换参考实现 |
 | `dind` | Docker + Compose + envd + Harbor + agr | 自启动 DinD 沙箱，并通过 Harbor Oracle 运行真实的 Terminal-Bench Compose 任务 |
 | `envd-oci-env` | Bash + Docker + agr | envd 作为 PID 1 时保留 OCI 镜像环境变量 |

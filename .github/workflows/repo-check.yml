@@ -25,6 +25,8 @@ jobs:
           (cd examples/harbor-ags && make setup && make test && make check)
           (cd examples/osworld-ags && make check)
           (cd examples/osworld-custom-image && uv sync --frozen && make check)
+          (cd examples/disk-cookbook/system-disk && uv lock --check && make check)
+          (cd examples/disk-cookbook/agentcbs-volume && uv lock --check && make check)
           for dir in examples/*; do
             if [ -f "$dir/go.mod" ]; then
               echo "==> go build ./... in $dir"

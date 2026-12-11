@@ -58,7 +58,7 @@ python scripts/cleanup.py
 |---|---|---|
 | `E2B_DOMAIN` | `<TENCENTCLOUD_REGION>.tencentags.com` | E2B 接入域名 |
 | `SESSION_ID` | `session-s001` | 复用键，相同的键挂载同一块盘。只能包含小写字母、数字、`-`、`_`，最长 128 个字符 |
-| `VOLUME_CAPACITY` | `10Gi` | 磁盘容量，例如 `30Gi`。只在创建存储模板时生效，见[修改磁盘容量](#修改磁盘容量) |
+| `VOLUME_CAPACITY` | `10Gi` | 磁盘容量，例如 `15Gi`。只在创建存储模板时生效，见[修改磁盘容量](#修改磁盘容量) |
 | `SANDBOX_IMAGE_REF` | `ccr.ccs.tencentyun.com/ags-image/sandbox-code:latest` | 基于代码解释器镜像（`FROM`）自行构建的镜像 |
 | `SANDBOX_IMAGE_REGISTRY_TYPE` | `personal` | `personal`（CCR 个人版）或 `enterprise`（TCR 企业版） |
 
@@ -162,20 +162,22 @@ E2B SDK 不负责管理存储模板、Volume 和 Tool。`scripts/run.py` 通过 
 
 磁盘容量由存储模板决定。`VOLUME_CAPACITY` 只在 `make run` **新建**模板时生效。如果 `.state/` 中已经记录了模板，`make run` 会输出 `Reusing VolumeTemplate ...`，继续使用原来的容量。已有的 Volume 无法扩容，`UpdateVolume` 只能修改标签。
 
-以改成 30 GiB 为例：
+以改成 15 GiB 为例：
 
 ```bash
 make cleanup                  # 删除旧的模板、Tool 和 Volume（盘上的数据会一并删除）
-# 在 .env 中设置 VOLUME_CAPACITY=30Gi，然后：
+# 在 .env 中设置 VOLUME_CAPACITY=15Gi，然后：
 make run
 ```
 
 ```text
-/dev/vda         30G   24K   28G   1% /workspace
-Volume: vol-... (agentcbs-ws-...-ws-session-s001, 30Gi, mounted_by=...)
+Volume: vol-... (agentcbs-ws-...-ws-session-s001, 15Gi, mounted_by=...)
 ```
 
-- 容量请写成「正整数 + `Gi`」的形式，例如 `30Gi`；`30G`、`30GB` 这样的写法会被拒绝。
+进沙箱后 `df -h /workspace` 看到的就是新容量。
+
+- 容量请写成「正整数 + `Gi`」的形式，例如 `15Gi`；`30G`、`30GB` 这样的写法会被拒绝。
+- 容量不能超过账号在该地域的单盘上限。新账号每块盘默认 20Gi，需要更大容量请提交配额提升申请。
 - 如果直接调用 API，用 `UpdateVolumeTemplate` 修改 `DefaultCapacity`，只会影响修改**之后**新派生的 Volume（即新的 `reuse_key`）；已经派生出的 Volume 容量保持不变。
 
 ## 清理

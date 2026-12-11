@@ -68,7 +68,7 @@ Optional values in `.env`:
 |---|---|---|
 | `E2B_DOMAIN` | `<TENCENTCLOUD_REGION>.tencentags.com` | E2B endpoint |
 | `SESSION_ID` | `session-s001` | Reuse key. The same key mounts the same Volume. Lowercase letters, digits, `-`, `_`, at most 128 characters. |
-| `VOLUME_CAPACITY` | `10Gi` | Disk size, for example `30Gi`. Only used when the template is created; see [Change the disk size](#change-the-disk-size) |
+| `VOLUME_CAPACITY` | `10Gi` | Disk size, for example `15Gi`. Only used when the template is created; see [Change the disk size](#change-the-disk-size) |
 | `SANDBOX_IMAGE_REF` | `ccr.ccs.tencentyun.com/ags-image/sandbox-code:latest` | Your own image built `FROM` the code interpreter image |
 | `SANDBOX_IMAGE_REGISTRY_TYPE` | `personal` | `personal` (CCR) or `enterprise` (TCR) |
 
@@ -183,21 +183,24 @@ when `make run` **creates** the template. If `.state/` already holds a template,
 `make run` prints `Reusing VolumeTemplate ...` and keeps using the old size.
 An existing Volume cannot be resized: `UpdateVolume` only updates tags.
 
-To switch to, for example, 30 GiB:
+To switch to, for example, 15 GiB:
 
 ```bash
 make cleanup                  # deletes the old template, Tool, and Volume (and its data)
-# set VOLUME_CAPACITY=30Gi in .env, then:
+# set VOLUME_CAPACITY=15Gi in .env, then:
 make run
 ```
 
 ```text
-/dev/vda         30G   24K   28G   1% /workspace
-Volume: vol-... (agentcbs-ws-...-ws-session-s001, 30Gi, mounted_by=...)
+Volume: vol-... (agentcbs-ws-...-ws-session-s001, 15Gi, mounted_by=...)
 ```
 
-- Use a positive integer with the `Gi` suffix, such as `30Gi`. Values like `30G`
+Inside the sandbox, `df -h /workspace` then reports the new size.
+
+- Use a positive integer with the `Gi` suffix, such as `15Gi`. Values like `30G`
   or `30GB` are rejected.
+- The size must be within the per-disk limit of your account in that region.
+  A new account starts at 20Gi per disk; larger sizes require a quota increase.
 - With the API, `UpdateVolumeTemplate` with `DefaultCapacity` changes the size for
   Volumes derived **after** the update (new `reuse_key` values). Volumes that were
   already derived keep their size.
