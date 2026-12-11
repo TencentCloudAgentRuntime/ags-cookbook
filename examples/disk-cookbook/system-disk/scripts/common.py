@@ -9,6 +9,7 @@ The example calls the Cloud API with plain dictionaries through
 from __future__ import annotations
 
 import os
+import re
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -18,6 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 STATE = ROOT / ".state"
 
 AGS_API_VERSION = "2025-09-20"
+
+# A "#" preceded by a space or a tab starts an inline comment in .env.
+INLINE_COMMENT = re.compile(r"\s+#")
 
 
 def load_dotenv(path: Path = ROOT / ".env") -> None:
@@ -29,7 +33,7 @@ def load_dotenv(path: Path = ROOT / ".env") -> None:
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = line.split("=", 1)
-        value = value.split(" #", 1)[0].strip().strip("\"'")  # drop inline comments
+        value = INLINE_COMMENT.split(value, 1)[0].strip().strip("\"'")
         os.environ.setdefault(key.strip(), value)
 
 
@@ -51,6 +55,15 @@ def need(name: str) -> str:
 def env(name: str, default: str = "") -> str:
     """Read an optional value; an empty result falls back to ``default``."""
     return os.getenv(name, "").strip() or default
+
+
+def env_or_unset(name: str, default: str) -> str:
+    """Like ``env``, but an explicitly empty value stays empty.
+
+    Use it for values that may legitimately be cleared, such as ARGS.
+    """
+    value = os.getenv(name)
+    return default if value is None else value.strip()
 
 
 def region() -> str:
@@ -80,15 +93,29 @@ def read_state(name: str) -> str:
         return ""
 
 
+def _write_atomic(path: Path, text: str) -> None:
+    """Write through a temporary file so an interrupted run never leaves half a file."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
 def write_state(name: str, value: str) -> None:
-    if not STATE.is_dir():
-        STATE.mkdir(parents=True)
-    (STATE / "region").write_text(region() + "\n", encoding="utf-8")
-    (STATE / name).write_text(value + "\n", encoding="utf-8")
+    STATE.mkdir(parents=True, exist_ok=True)
+    _write_atomic(STATE / "region", region() + "\n")
+    _write_atomic(STATE / name, value + "\n")
 
 
 def remove_state(name: str) -> None:
     (STATE / name).unlink(missing_ok=True)
+
+
+def clear_state() -> None:
+    """Forget every resource ID, including the recorded region."""
+    if STATE.is_dir():
+        for path in STATE.iterdir():
+            if path.is_file():
+                path.unlink()
 
 
 def check_state_region() -> None:
@@ -113,7 +140,7 @@ def wait_until(
     """Poll ``status`` until it reaches one of ``done``; stop early on ``failed``.
 
     ``detail`` is only called to explain a ``failed`` state, for example a
-    Tool's StatusReason.
+    Tool's StatusReason or a sandbox's StopReason.
     """
     deadline = time.time() + timeout_seconds
     last = ""

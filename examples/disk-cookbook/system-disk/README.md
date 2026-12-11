@@ -57,9 +57,9 @@ Copy `.env.example` to `.env` and fill in the required values.
 | `ROLE_ARN` | yes | – | CAM role AGS assumes to pull the image. Required while `IMAGE_REGISTRY_TYPE` is `personal` or `enterprise` |
 | `IMAGE` | no | `ccr.ccs.tencentyun.com/ags-image/sandbox-code:latest` | Sandbox image |
 | `IMAGE_REGISTRY_TYPE` | no | `personal` | `personal` (CCR) or `enterprise` (TCR) |
-| `PORT` | no | `49999` | Port the image listens on |
+| `PORT` | no | `49999` | Port the image listens on. envd (`49983`) is exposed as well, see [Verify inside the sandbox](#verify-inside-the-sandbox) |
 | `PROBE_PATH` | no | `/health` | HTTP readiness probe path on that port |
-| `COMMAND` / `ARGS` | no | `/init`, `sleep,infinity` | Comma separated. `Command` is required for a `custom` Tool; set both to match your own image |
+| `COMMAND` / `ARGS` | no | `/init`, `sleep,infinity` | Comma separated. `Command` is required for a `custom` Tool; set both to match your own image. `ARGS=` (empty) sends no `Args` |
 | `CPU` / `MEMORY` | no | `2`, `2Gi` | Sandbox CPU and memory |
 | `TOOL_DISK` | no | `10Gi` | System disk declared on the Tool |
 | `INSTANCE_DISK` | no | `20Gi` | System disk declared on one sandbox start |
@@ -78,6 +78,7 @@ request with a quota error.
 
 ```bash
 cp .env.example .env    # fill in the credentials
+make setup              # optional: install dependencies now (make run also does it)
 make run                # create the Tool and two sandboxes
 make cleanup            # stop both sandboxes and delete the Tool
 ```
@@ -89,6 +90,23 @@ pip install "tencentcloud-sdk-python-common>=3.1.32"
 python3 scripts/run.py
 python3 scripts/cleanup.py
 ```
+
+### Reruns and `.state/`
+
+`make run` records the Tool ID and its region in `.state/` (git-ignored);
+`make cleanup` stops every sandbox of that Tool, deletes it, and empties
+`.state/`.
+
+- Run `make cleanup` before the next `make run`, also after a run that failed
+  part-way: the Tool, and any sandbox that did start, still exist. While
+  `.state/` tracks a Tool that can still run sandboxes, `make run` stops and
+  asks for `make cleanup` instead of losing track of it.
+- A Tool that ended up `FAILED`, for example because the image could not be
+  pulled, is deleted and replaced on the next `make run`.
+- `.state/` belongs to the region that created it. To switch regions, run
+  `make cleanup` with the original `TENCENTCLOUD_REGION` first.
+- `make run` checks `TOOL_DISK` and `INSTANCE_DISK` against the supported sizes
+  before creating anything. The account limit is checked by the API.
 
 ## Expected output
 
@@ -109,13 +127,18 @@ Both sandboxes run with the declared sizes. The Tool still declares 10Gi; the 20
 Run `make cleanup` to stop the sandboxes and delete the Tool.
 ```
 
-The API reports `Resources.Storage` in MiB (`10240Mi` for `10Gi`, `20480Mi` for
-`20Gi`); the example converts it back to GiB for readability.
+`DescribeSandboxInstanceList` reports a sandbox's `Resources.Storage` in MiB
+(`10240Mi` for `10Gi`, `20480Mi` for `20Gi`), while `DescribeSandboxToolList`
+returns the Tool's value as declared (`10Gi`). The example converts the sandbox
+value back to GiB for readability.
 
 ## Verify inside the sandbox
 
 Connect to a sandbox the way you normally do — the console terminal, or your
-data-plane client such as the E2B SDK — and check the root filesystem:
+data-plane client such as the E2B SDK — and check the root filesystem. The E2B
+SDK runs commands and file operations through envd on port `49983`, so the
+example exposes that port next to the image port; declare it as well when you
+write your own `CreateSandboxTool` request.
 
 ```bash
 df -h /
@@ -132,8 +155,8 @@ and reserves blocks. A difference of a couple of percent is expected.
 
 ## Supported sizes and quota
 
-`Resources.Storage` takes `<integer>Gi`, for example `20Gi`. Other units (`G`,
-`Mi`, `Ti`) are rejected.
+`Resources.Storage` takes `<positive integer>Gi`, for example `20Gi`. Other
+units (`G`, `Mi`, `Ti`) are rejected.
 
 | Item | Value |
 |---|---|
@@ -163,7 +186,10 @@ for a custom Tool.
     "ImageRegistryType": "personal",
     "Command": ["/init"],
     "Args": ["sleep", "infinity"],
-    "Ports": [{ "Name": "http", "Port": 49999, "Protocol": "TCP" }],
+    "Ports": [
+      { "Name": "http", "Port": 49999, "Protocol": "TCP" },
+      { "Name": "envd", "Port": 49983, "Protocol": "TCP" }
+    ],
     "Probe": {
       "HttpGet": { "Path": "/health", "Port": 49999, "Scheme": "HTTP" },
       "ReadyTimeoutMs": 30000, "ProbeTimeoutMs": 1000, "ProbePeriodMs": 1000,
@@ -199,13 +225,23 @@ Omitting `CustomConfiguration` keeps the Tool configuration.
 | Wrong unit | `InvalidParameterValue` | `DiskSize must be one of: 1-100 (1Gi step), 105-300 (5Gi step), or 128/256, got "50G"` |
 | `Storage` sent at start without `CPU`/`Memory` | `InvalidParameter` | `Resources: CPU is required; Memory is required` |
 | `ROLE_ARN` not set | `MissingParameter.RoleArn` | `RoleArn is required when ToolType is custom and CustomConfiguration.ImageRegistryType is one of [enterprise, personal]` |
-| Tool never becomes `ACTIVE` | – | The Tool entered `FAILED`; its `StatusReason` explains why, usually an image that cannot be pulled or a role that cannot access it |
+| Tool never becomes `ACTIVE` | – | The Tool entered `FAILED`; its `StatusReason` explains why, usually an image that cannot be pulled or a role that cannot access it. Fix the cause and run `make run` again: it replaces the `FAILED` Tool |
+| `.state/` tracks a Tool from an earlier run | – | `.state/ still tracks SandboxTool <tool-id> (ACTIVE) from a previous run`. Run `make cleanup` first |
+| `.state/` was created in another region | – | `.state/ holds resources created in <region>, but TENCENTCLOUD_REGION is ...`. Run `make cleanup` with that region first |
 
 In the first row the limit reported is the one of the account used for the
 request: a new account sees `20Gi` there instead of `300Gi`.
+
+The size rows show what the API returns when you call it directly. `make run`
+checks the unit and the supported sizes first, so for `305Gi`, `103Gi` or `50G`
+it stops before creating anything, with `is not a supported size` or
+`use a positive integer with the Gi suffix`. A supported size above your account
+limit is still rejected by the API. Rows without an error code are reported by
+the example itself.
 
 ## Cleanup
 
 `make cleanup` stops every sandbox of the Tool and then deletes the Tool. The
 sandboxes also stop on their own after `INSTANCE_TIMEOUT`, but the Tool stays
-until you delete it.
+until you delete it. When `.state/` holds no Tool, `make cleanup` only empties
+`.state/`.

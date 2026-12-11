@@ -41,9 +41,9 @@ SandboxTool  CustomConfiguration.Resources.Storage = 10Gi
 | `ROLE_ARN` | 是 | – | AGS 拉取镜像时扮演的角色。`IMAGE_REGISTRY_TYPE` 为 `personal` 或 `enterprise` 时必填 |
 | `IMAGE` | 否 | `ccr.ccs.tencentyun.com/ags-image/sandbox-code:latest` | 沙箱镜像 |
 | `IMAGE_REGISTRY_TYPE` | 否 | `personal` | `personal`（CCR）或 `enterprise`（TCR） |
-| `PORT` | 否 | `49999` | 镜像监听端口 |
+| `PORT` | 否 | `49999` | 镜像监听端口。另外还会暴露 envd 的 `49983`，见[在沙箱内确认](#在沙箱内确认) |
 | `PROBE_PATH` | 否 | `/health` | 该端口上的就绪探针路径 |
-| `COMMAND` / `ARGS` | 否 | `/init`、`sleep,infinity` | 逗号分隔。`custom` 类型工具的 `Command` 为必填；使用自有镜像时一并调整 |
+| `COMMAND` / `ARGS` | 否 | `/init`、`sleep,infinity` | 逗号分隔。`custom` 类型工具的 `Command` 为必填；使用自有镜像时一并调整。写成 `ARGS=`（留空）则不传 `Args` |
 | `CPU` / `MEMORY` | 否 | `2`、`2Gi` | 沙箱 CPU 与内存 |
 | `TOOL_DISK` | 否 | `10Gi` | 创建工具时声明的系统盘 |
 | `INSTANCE_DISK` | 否 | `20Gi` | 启动沙箱时声明的系统盘 |
@@ -57,6 +57,7 @@ SandboxTool  CustomConfiguration.Resources.Storage = 10Gi
 
 ```bash
 cp .env.example .env    # 填写凭证
+make setup              # 可选：提前安装依赖（make run 也会自动安装）
 make run                # 创建工具和两个沙箱
 make cleanup            # 停止两个沙箱并删除工具
 ```
@@ -68,6 +69,15 @@ pip install "tencentcloud-sdk-python-common>=3.1.32"
 python3 scripts/run.py
 python3 scripts/cleanup.py
 ```
+
+### 重复运行与 `.state/`
+
+`make run` 把工具 ID 及其地域记录在 `.state/`（已加入 git 忽略）；`make cleanup` 会停止该工具下的所有沙箱、删除工具并清空 `.state/`。
+
+- 再次执行 `make run` 前先执行 `make cleanup`，上一次中途失败时也一样：工具以及已经启动的沙箱仍然存在。只要 `.state/` 里记录的工具还能启动沙箱，`make run` 就会停下并提示先执行 `make cleanup`，不会丢失对它的追踪。
+- 处于 `FAILED` 的工具（例如镜像拉取失败）会在下一次 `make run` 时自动删除并重建。
+- `.state/` 只属于创建它的地域。切换地域前，请先用原来的 `TENCENTCLOUD_REGION` 执行 `make cleanup`。
+- `make run` 在创建任何资源前，会先按可选规格校验 `TOOL_DISK` 和 `INSTANCE_DISK`；账号上限由接口校验。
 
 ## 预期输出
 
@@ -88,11 +98,11 @@ Both sandboxes run with the declared sizes. The Tool still declares 10Gi; the 20
 Run `make cleanup` to stop the sandboxes and delete the Tool.
 ```
 
-接口里 `Resources.Storage` 以 MiB 回显（`10Gi` 为 `10240Mi`，`20Gi` 为 `20480Mi`），示例已换算回 GiB 便于阅读。
+`DescribeSandboxInstanceList` 以 MiB 回显沙箱的 `Resources.Storage`（`10Gi` 为 `10240Mi`，`20Gi` 为 `20480Mi`），而 `DescribeSandboxToolList` 按声明值返回工具的取值（`10Gi`）。示例已把沙箱的取值换算回 GiB 便于阅读。
 
 ## 在沙箱内确认
 
-用你平时的方式连上沙箱（控制台终端，或 E2B SDK 等数据面客户端），查看根分区：
+用你平时的方式连上沙箱（控制台终端，或 E2B SDK 等数据面客户端），查看根分区。E2B SDK 通过 `49983` 端口上的 envd 执行命令和文件操作，因此示例在镜像端口之外也暴露了该端口；自己编写 `CreateSandboxTool` 请求时也要一并声明。
 
 ```bash
 df -h /
@@ -132,7 +142,10 @@ overlay2        9.8G   16M  9.3G   1% /
     "ImageRegistryType": "personal",
     "Command": ["/init"],
     "Args": ["sleep", "infinity"],
-    "Ports": [{ "Name": "http", "Port": 49999, "Protocol": "TCP" }],
+    "Ports": [
+      { "Name": "http", "Port": 49999, "Protocol": "TCP" },
+      { "Name": "envd", "Port": 49983, "Protocol": "TCP" }
+    ],
     "Probe": {
       "HttpGet": { "Path": "/health", "Port": 49999, "Scheme": "HTTP" },
       "ReadyTimeoutMs": 30000, "ProbeTimeoutMs": 1000, "ProbePeriodMs": 1000,
@@ -166,10 +179,14 @@ overlay2        9.8G   16M  9.3G   1% /
 | 单位写错 | `InvalidParameterValue` | `DiskSize must be one of: 1-100 (1Gi step), 105-300 (5Gi step), or 128/256, got "50G"` |
 | 启动时只传了 `Storage` | `InvalidParameter` | `Resources: CPU is required; Memory is required` |
 | 未设置 `ROLE_ARN` | `MissingParameter.RoleArn` | `RoleArn is required when ToolType is custom and CustomConfiguration.ImageRegistryType is one of [enterprise, personal]` |
-| 工具一直不是 `ACTIVE` | – | 工具进入 `FAILED`，`StatusReason` 会给出原因，通常是镜像拉取失败或角色没有拉取权限 |
+| 工具一直不是 `ACTIVE` | – | 工具进入 `FAILED`，`StatusReason` 会给出原因，通常是镜像拉取失败或角色没有拉取权限。修复原因后重新执行 `make run`，会自动替换 `FAILED` 的工具 |
+| `.state/` 仍记录着上一次运行的工具 | – | `.state/ still tracks SandboxTool <tool-id> (ACTIVE) from a previous run`。先执行 `make cleanup` |
+| `.state/` 是在其他地域创建的 | – | `.state/ holds resources created in <region>, but TENCENTCLOUD_REGION is ...`。先用该地域执行 `make cleanup` |
 
 第一行报错中的上限是发起请求的账号的上限：新账号在该位置显示 `20Gi`，而不是 `300Gi`。
 
+容量相关的几行是直接调用接口时的返回。`make run` 会先校验单位和可选规格，因此 `305Gi`、`103Gi`、`50G` 这类取值会在创建任何资源前以 `is not a supported size` 或 `use a positive integer with the Gi suffix` 停止；属于可选规格但超过账号上限的取值，仍由接口拒绝。没有错误码的行由示例自身报出。
+
 ## 清理
 
-`make cleanup` 会先停止该工具下所有沙箱，再删除工具。沙箱在 `INSTANCE_TIMEOUT` 后也会自动停止，但工具需要手动删除。
+`make cleanup` 会先停止该工具下所有沙箱，再删除工具。沙箱在 `INSTANCE_TIMEOUT` 后也会自动停止，但工具需要手动删除。`.state/` 中没有工具时，`make cleanup` 只会清空 `.state/`。

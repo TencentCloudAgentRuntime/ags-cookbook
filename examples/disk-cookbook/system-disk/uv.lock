@@ -183,7 +183,7 @@ wheels = [
 ]
 
 [[package]]
-name = "system-disk-size"
+name = "system-disk"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

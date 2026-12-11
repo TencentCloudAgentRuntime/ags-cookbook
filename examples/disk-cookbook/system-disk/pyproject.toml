@@ -1,5 +1,5 @@
 [project]
-name = "system-disk-size"
+name = "system-disk"
 version = "0.1.0"
 description = "Declare the system disk size of a custom AGS sandbox"
 requires-python = ">=3.11"
