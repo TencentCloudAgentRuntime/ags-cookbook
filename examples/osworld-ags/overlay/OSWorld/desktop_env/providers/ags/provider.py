@@ -727,6 +727,10 @@ class AGSProvider(Provider):
             except Exception as e:
                 logger.error("Error stopping proxy %s: %s", name, e)
         self.proxy_servers = {}
+        self.local_server_port = None
+        self.local_chromium_port = None
+        self.local_vnc_port = None
+        self.local_vlc_port = None
 
     def _wait_for_vm_ready(self, timeout: int = 300):
         """Wait for VM to be ready by checking screenshot endpoint."""
@@ -876,6 +880,13 @@ class AGSProvider(Provider):
                 "Install it with: pip install e2b-code-interpreter"
             )
 
+        if self.sandbox is not None or self.proxy_servers:
+            logger.info(
+                "Stopping existing AGS sandbox %s before starting a new one",
+                self.sandbox_id,
+            )
+            self.stop_emulator(path_to_vm)
+
         from desktop_env.providers.ags.config import AGS_TEMPLATE
         template = AGS_TEMPLATE
         logger.info("Creating AGS sandbox with template: %s", template)
@@ -893,15 +904,19 @@ class AGSProvider(Provider):
 
         logger.info("AGS sandbox created with ID: %s", self.sandbox_id)
 
-        # Start local proxy servers
-        self._start_local_proxies()
+        try:
+            # Start local proxy servers
+            self._start_local_proxies()
 
-        # Wait for VM to be ready
-        self._wait_for_vm_ready()
+            # Wait for VM to be ready
+            self._wait_for_vm_ready()
 
-        # Deploy CDP proxy infrastructure (cdp_proxy.py + socat wrapper)
-        # Does NOT start Chrome — Chrome will be started by task setup config steps
-        self._ensure_chromium_cdp_bridge()
+            # Deploy CDP proxy infrastructure (cdp_proxy.py + socat wrapper)
+            # Does NOT start Chrome — Chrome will be started by task setup config steps
+            self._ensure_chromium_cdp_bridge()
+        except Exception:
+            self.stop_emulator(path_to_vm)
+            raise
 
     def get_ip_address(self, path_to_vm: str) -> str:
         """
@@ -922,8 +937,14 @@ class AGSProvider(Provider):
         raise NotImplementedError("Snapshots not available for AGS provider")
 
     def revert_to_snapshot(self, path_to_vm: str, snapshot_name: str):
-        """Revert by stopping and restarting the sandbox."""
-        logger.warning("AGS snapshot revert not supported, skipping...")
+        """Reset AGS by stopping the current sandbox so the next start_emulator() creates a fresh one."""
+        logger.info(
+            "AGS does not support VM snapshot revert (%s); stopping sandbox %s for clean recreation",
+            snapshot_name,
+            self.sandbox_id,
+        )
+        self.stop_emulator(path_to_vm)
+        return path_to_vm
 
     def stop_emulator(self, path_to_vm: str, region=None, *args, **kwargs):
         """Stop and kill the AGS sandbox."""

@@ -22,10 +22,12 @@ This directory contains runnable AGS examples. Each example keeps its own README
 - `dind` — self-starting Docker-in-Docker Tool that runs a real Terminal-Bench Compose task with Harbor Oracle
 - `envd-oci-env` — preserve OCI image environment variables when envd is PID 1
 - `github-actions-sandbox` — evaluate candidate code in AGS from GitHub Actions and collect test reports
+- [`harbor-ags`](./harbor-ags/README.md) — independent Harbor custom sandbox provider for AGS using Tencent Cloud SDK and a read-only envd Image Volume
 - `harness-nix-volume` — package a self-contained Harness runtime with Nix and mount it into a custom image
 - `mini-swe-agent` — SWE-bench evaluation with AGS SWE sandbox and SWE-ReX runtime
 - `mobile-use` — Android / Appium automation in AGS
 - `openclaw-cookbook` — run OpenClaw in AGS with official image, local management UI and COS persistence
+- `osworld-custom-image` — open an OSWorld desktop and build a custom OCI image with automatic snapshots
 - `shop-assistant` — browser shopping-flow automation with optional cookies
 - `custom-image-go-sdk` — custom-image startup and data-plane execution in Go
 
@@ -59,6 +61,7 @@ Some heavier or externally overlaid examples are exceptions, but they should sti
 | `dind` | advanced | Docker + Compose + envd + Harbor + agr | `make run` | Creates a DinD Tool and runs a real Terminal-Bench Compose task with Harbor Oracle |
 | `envd-oci-env` | advanced | Bash + Docker + agr | `make run` | Reproduces and validates envd OCI environment inheritance |
 | `github-actions-sandbox` | advanced | Python + GitHub Actions + code sandbox | `make run` | Evaluate candidate code in AGS from GitHub Actions and collect test reports |
+| [`harbor-ags`](./harbor-ags/README.md) | advanced | Python + Harbor + Tencent Cloud SDK | `make run` | External provider with envd Image Volume, Dockerfile builds and pinned Terminal-Bench validation |
 | `harness-nix-volume` | advanced | Nix + custom image + image volume | `make build-images` then `make run` | Mount self-contained Harness dependencies into a main image |
 | `html-processing` | starter | Python + browser/code sandboxes | `make run` | Good visual intro to dual-sandbox flow |
 | `hybrid-cookbook` | starter | Go | `make run` | Minimal Go integration path |
@@ -67,6 +70,7 @@ Some heavier or externally overlaid examples are exceptions, but they should sti
 | `mobile-use` | advanced | Python + mobile sandbox + Appium | `make run` | Heavy runtime dependencies and long-running device flow |
 | `openclaw-cookbook` | advanced | Node.js + custom image + COS | `make run` | Run OpenClaw in AGS with official image; includes local management UI |
 | `osworld-ags` | heavy | Python 3.12.12 + OSWorld overlay | `make setup` then `make run` | External checkout and template/tool requirements |
+| `osworld-custom-image` | advanced | Python SDK + Docker | `make quickstart` | Desktop preview and Claude Code derived image |
 | `shop-assistant` | advanced | Python + browser sandbox | `make run` | Cookie-free guest mode now supported |
 | `waa-ags` | heavy | Python + Windows sandbox + LLM | `make setup` then `make run` | External WAA checkout, WAA-compatible AGS sandbox template, and OpenAI-compatible model endpoint required |
 

@@ -22,6 +22,9 @@ jobs:
           python3 .repo/check_repo_contracts.py
           python3 .repo/python_syntax_check.py
           python3 -m unittest discover -s examples/github-actions-sandbox -p test_runner.py -v
+          (cd examples/harbor-ags && make setup && make test && make check)
+          (cd examples/osworld-ags && make check)
+          (cd examples/osworld-custom-image && uv sync --frozen && make check)
           for dir in examples/*; do
             if [ -f "$dir/go.mod" ]; then
               echo "==> go build ./... in $dir"

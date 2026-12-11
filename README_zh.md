@@ -91,6 +91,7 @@ make example-run EXAMPLE=mini-rl
 | `dind` | Docker + Compose + envd + Harbor + agr | 自启动 DinD 沙箱，并通过 Harbor Oracle 运行真实的 Terminal-Bench Compose 任务 |
 | `envd-oci-env` | Bash + Docker + agr | envd 作为 PID 1 时保留 OCI 镜像环境变量 |
 | `github-actions-sandbox` | Python + GitHub Actions + 代码沙箱 | 从 GitHub Actions 调用 AGS 评测候选代码并回收测试报告 |
+| [`harbor-ags`](./examples/harbor-ags/README_zh.md) | Python + Harbor + 腾讯云 SDK | 独立 AGS Provider，通过 Image Volume 挂载 envd，支持 Dockerfile 构建、Terminal-Bench 执行和产物回收 |
 | `harness-nix-volume` | Nix + 自定义镜像 + 镜像卷 | 自包含 Harness 依赖挂载 |
 | `html-processing` | Python + Browser/Code 双沙箱 | HTML 协作处理 |
 | `hybrid-cookbook` | Go | 最小控制面 + 数据面流程 |
@@ -99,6 +100,7 @@ make example-run EXAMPLE=mini-rl
 | `mobile-use` | Python + 移动端沙箱 + Appium | Android 自动化 |
 | `openclaw-cookbook` | Node.js + 自定义镜像 + COS | 基于官方镜像在 AGS 中运行 OpenClaw |
 | `osworld-ags` | Python 3.10 + OSWorld overlay | 依赖重，且需要可用的 OSWorld 工具 |
+| `osworld-custom-image` | Python SDK + Docker | OSWorld 桌面预览与自动快照自定义镜像 |
 | `shop-assistant` | Python + 浏览器沙箱 | 搜索 / 加购演示 |
 | `waa-ags` | Python + Windows 沙箱 + LLM | 通过 overlay 在 AGS 上运行 Windows Agent Arena |
 

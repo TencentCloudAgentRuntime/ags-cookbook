@@ -22,10 +22,12 @@
 - `dind` —— 自启动 Docker-in-Docker Tool，并通过 Harbor Oracle 运行真实的 Terminal-Bench Compose 任务
 - `envd-oci-env` —— envd 作为 PID 1 时保留 OCI 镜像环境变量
 - `github-actions-sandbox` —— 从 GitHub Actions 调用 AGS 评测候选代码并回收测试报告
+- [`harbor-ags`](./harbor-ags/README_zh.md) —— 面向 AGS 的独立 Harbor 自定义沙箱 Provider，使用腾讯云 SDK 与只读 envd 镜像卷
 - `harness-nix-volume` —— 用 Nix 打包自包含 Harness 运行时，并挂载到自定义主镜像
 - `mini-swe-agent` —— 基于 AGS SWE Sandbox 和 SWE-ReX runtime 运行 SWE-bench 评测
 - `mobile-use` —— 在 AGS 中运行 Android / Appium 自动化
 - `openclaw-cookbook` —— 基于官方镜像在 AGS 中运行 OpenClaw，含本地管理界面与 COS 持久化
+- `osworld-custom-image` —— 打开 OSWorld 桌面，构建自定义 OCI 镜像并通过自动快照使用
 - `shop-assistant` —— 浏览器购物流程自动化，支持无 Cookie 的 guest 模式
 - `custom-image-go-sdk` —— Go 中的自定义镜像启动与数据面执行
 
@@ -59,6 +61,7 @@
 | `dind` | 进阶 | Docker + Compose + envd + Harbor + agr | `make run` | 创建 DinD Tool，并通过 Harbor Oracle 运行真实的 Terminal-Bench Compose 任务 |
 | `envd-oci-env` | 进阶 | Bash + Docker + agr | `make run` | 复现并验证 envd 的 OCI 环境变量继承 |
 | `github-actions-sandbox` | 进阶 | Python + GitHub Actions + 代码沙箱 | `make run` | 从 GitHub Actions 调用 AGS 评测候选代码并回收测试报告 |
+| [`harbor-ags`](./harbor-ags/README_zh.md) | 进阶 | Python + Harbor + 腾讯云 SDK | `make run` | 独立 Provider，通过 Image Volume 挂载 envd，支持 Dockerfile 构建与固定版本的 Terminal-Bench 验证 |
 | `harness-nix-volume` | 进阶 | Nix + 自定义镜像 + 镜像卷 | `make build-images` 后 `make run` | 将自包含 Harness 依赖挂载进主镜像 |
 | `html-processing` | 入门 | Python + 浏览器/代码双沙箱 | `make run` | 适合作为双沙箱协作的直观起点 |
 | `hybrid-cookbook` | 入门 | Go | `make run` | 最小 Go 集成路径 |
@@ -67,6 +70,7 @@
 | `mobile-use` | 进阶 | Python + 移动端沙箱 + Appium | `make run` | 运行时依赖较重，且流程较长 |
 | `openclaw-cookbook` | 进阶 | Node.js + 自定义镜像 + COS | `make run` | 基于官方镜像在 AGS 中运行 OpenClaw；含本地管理界面 |
 | `osworld-ags` | 重型 | Python 3.12.12 + OSWorld overlay | `make setup` 后 `make run` | 需要外部 checkout 与模板 / 工具准备 |
+| `osworld-custom-image` | 进阶 | Python SDK + Docker | `make quickstart` | base 桌面预览与 Claude Code 派生镜像 |
 | `shop-assistant` | 进阶 | Python + 浏览器沙箱 | `make run` | 已支持无 Cookie 的 guest 模式 |
 | `waa-ags` | 重型 | Python + Windows 沙箱 + LLM | `make setup` 后 `make run` | 需要额外 checkout WAA、WAA 兼容的 AGS sandbox 模板，以及 OpenAI 兼容的模型接入点 |
 
