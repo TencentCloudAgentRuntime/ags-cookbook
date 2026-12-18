@@ -464,5 +464,22 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 
+Open Source Software Licensed under Apache-2.0:
+--------------------------------------------------------------------
+Harbor
+Upstream project: https://github.com/harbor-framework/harbor
+Pinned upstream revision: a215bfa03ccc026d22a0f11d5d6c51a8a46f0510
+Original attribution is retained in the upstream distribution.
+Used as an installed dependency by examples/harbor-ags.
+The AGS integration and its external-provider modifications are licensed
+under Apache-2.0. See examples/harbor-ags/LICENSE and
+examples/harbor-ags/THIRD_PARTY_NOTICES.md for provenance and scope.
+
+tencentcloud-sdk-python-ags / tencentcloud-sdk-python-common
+Copyright (c) 2017-2025 Tencent. All Rights Reserved.
+Upstream project: https://github.com/TencentCloud/tencentcloud-sdk-python
+Installed dependencies of examples/harbor-ags; their original notices remain
+in their distributions. Apache-2.0 terms above apply.
+
 ==================================================
 End of the Attribution Notice of this project.

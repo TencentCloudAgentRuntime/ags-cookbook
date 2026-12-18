@@ -1,0 +1,32 @@
+[project]
+name = "harbor-ags"
+version = "0.1.0"
+description = "Tencent Cloud AGS custom sandbox provider for Harbor"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+dependencies = [
+    "harbor @ git+https://github.com/harbor-framework/harbor.git@a215bfa03ccc026d22a0f11d5d6c51a8a46f0510",
+    "tencentcloud-sdk-python-ags>=3.1.220,<4",
+    "httpx>=0.27,<1",
+    "pydantic>=2.14,<3",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-asyncio>=1", "ruff>=0.15.17", "ty>=0.0.36"]
+
+[build-system]
+requires = ["uv_build>=0.11,<0.14"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.ty.src]
+include = ["src"]

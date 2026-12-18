@@ -8,6 +8,15 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES_DIR = ROOT / "examples"
 EXAMPLE_DIRS = sorted([p for p in EXAMPLES_DIR.iterdir() if p.is_dir()])
+# Groups whose subdirectories are complete examples on their own. Those
+# subdirectories follow the same README/Makefile contract as top-level examples.
+NESTED_EXAMPLE_GROUPS = ["disk-cookbook"]
+NESTED_EXAMPLE_DIRS = sorted(
+    p
+    for group in NESTED_EXAMPLE_GROUPS
+    for p in (EXAMPLES_DIR / group).iterdir()
+    if p.is_dir() and not p.name.startswith(".") and (p / "Makefile").exists()
+)
 
 errors: list[str] = []
 
@@ -28,7 +37,7 @@ for example_dir in EXAMPLE_DIRS:
     for doc in root_readmes:
         require_contains(doc, f"`{name}`", f"example reference for {name}")
 
-for example_dir in EXAMPLE_DIRS:
+for example_dir in EXAMPLE_DIRS + NESTED_EXAMPLE_DIRS:
     name = example_dir.name
     readme = example_dir / "README.md"
     makefile = example_dir / "Makefile"
@@ -64,4 +73,7 @@ if errors:
         print(f"- {item}")
     sys.exit(1)
 
-print(f"Repository contract check passed for {len(EXAMPLE_DIRS)} examples.")
+print(
+    f"Repository contract check passed for {len(EXAMPLE_DIRS)} examples "
+    f"and {len(NESTED_EXAMPLE_DIRS)} nested examples."
+)
