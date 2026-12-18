@@ -40,10 +40,27 @@
   go install -tags=preview 'github.com/TencentCloudAgentRuntime/ags-cli/cmd/agr@v0.9.0-preview.1'
   ```
 
-- 按官方[自定义沙箱角色与权限指南](https://cloud.tencent.com/document/product/1814/129691)创建 Agent Runtime CAM 角色，并向 CLI 使用的身份授予该角色的 `cam:PassRole` 权限。平台用这个角色创建 Sandbox Tool，并在后台读取 Agent Registry 与 TokenHub。
-- CLI 使用的身份具备 Harness、Model Provider 的读写权限，以及底层 Sandbox Tool、Deployment 的创建、查询、删除和 `AcquireDeploymentToken` 权限。后续发布和删除仍以 Harness 创建者的身份管理底层资源。
-- 在目标地域准备一个 **VPC 子网和安全组**。托管 Harness 只支持 VPC 网络；实例访问模型服务、Registry 和 MCP 需要出网能力，请确认子网所在 VPC 已配置 NAT 网关或其他公网出口。
+- 在目标地域准备一个 **VPC 子网和安全组**。托管 Harness 只支持 VPC 网络；实例访问模型服务、Registry 和 MCP 需要出网能力，请确认子网所在 VPC 已配置 NAT 网关或其他公网出口。 创建底层 Sandbox Tool 时可能需要分配高可用虚拟 IP（HAVIP），配额按 VPC 计算。优先选择专用或空闲 VPC。场景结束后执行 `make cleanup SCENARIO=<scenario>` 或 `scripts/resources.py cleanup`，释放底层 Tool 占用的网络资源。发布失败时，请在 VPC 控制台核对 HAVIP 用量。
 - 一个 **TokenHub API Key 的 ApiKeyId**（形如 `ak-...`）。Model Provider 只保存 ApiKeyId；Harness、ModelProvider 及其修订不包含密钥值。平台在发布时读取密钥，并将其作为字面值写入底层 Sandbox Tool 的 `NetworkPolicy` 请求头注入规则。有权查询该 Tool 的身份可以读取密钥，因此 Tool 的读取权限也意味着对该密钥的访问权限。
+
+### CAM 权限参考
+
+按照[自定义沙箱角色与权限指南](https://cloud.tencent.com/document/product/1814/129691)配置运行时角色，并按场景核对以下权限。
+
+| 身份 | 职责与主要权限 |
+| --- | --- |
+| CLI 调用者 | 读写 Harness、修订和 Model Provider，对指定运行时角色拥有 `cam:PassRole`。 |
+| CLI 调用者（Harness 创建者） | 创建、查询、更新和删除底层 Sandbox Tool 和 Deployment，包括 `ags:CreateSandboxTool`、`ags:CreateDeployment` 和 `ags:AcquireDeploymentToken`。查询和停止实例需 `ags:DescribeSandboxInstanceList` 和 `ags:StopSandboxInstance`。后续发布和删除仍使用创建者的身份。 |
+| CLI 调用者（按场景） | Session Space 需要创建、查询和删除空间。Tool Market 需要读取 Registry 并管理凭据提供商。brain-hands 还需在广州查询 AGS API Key，使用专用密钥时需创建和删除权限。 |
+| 运行时角色（`--role-arn`） | 信任策略允许服务主体 `ags.cloud.tencent.com` 执行 `sts:AssumeRole`。所有场景均需 `tokenhub:DescribeApiKey`。Tool Market 还需 `ags:DescribeRegistryRecord` 和 `ags:GetRegistryRecordFileDownloadURL`。使用 Session Space 时需具备会话读写权限，包括 `ags:CreateSession` 和 `ags:DescribeSession`。 |
+
+`SecretMultiUser` 通过平台管理的 Workload Identity 解析指定用户和 scope 的凭据。
+
+| CAM 错误出现的位置 | 应检查的身份 |
+| --- | --- |
+| CLI 查询、创建或传递角色时报权限错误 | 核对当前 CLI 调用者对目标资源的操作权限和对运行时角色的 `cam:PassRole` 权限。 |
+| 平台无法代入角色、读取 TokenHub 或 Registry、访问会话 | 检查 `--role-arn` 的信任策略和角色绑定的策略。 |
+| 后续发布或删除时，底层 Tool 或 Deployment 操作被拒绝 | 检查最初创建该 Harness 的身份是否仍有权管理底层资源。 |
 
 所有示例都在 `ap-chongqing` 运行，每条命令显式指定 region。示例输出中的账号、资源 ID、时间和请求 ID 均已脱敏。
 
@@ -70,6 +87,8 @@ make preflight SCENARIO=simple
 ```
 
 预检会检查必填配置、preview CLI 命令并运行 `agr doctor`。`connect` 还会检查 CLI 是否包含 `harness web`，并要求安装 `curl`。缺少 `npx` 或 Node.js 22.13 及更新版本时只会警告：只有可选的 acpx 示例需要它们，仍可继续使用其他接入方式。预检不会创建云资源。如果预检失败，先修复提示的问题，再继续后续步骤。
+
+`scripts/check_prereqs.py` 会验证 `AGR_ROLE_ARN` 格式，按场景探测调用者的 AGS 读取权限，并检查运行时角色是否存在、信任策略与绑定策略、子网剩余 IP、安全组和 VPC 的 HAVIP 配额。只读探测无法验证写权限。缺少 `cam:GetRole` 或 `vpc:Describe*` 权限时，预检会提示手动核验相应项目。仅当确认可复用该 VPC 的现有网关时，才设置 `PREFLIGHT_ALLOW_FULL_HAVIP=1` 以允许配额已满的 VPC 通过检查。`PREFLIGHT_SKIP_CLOUD_CHECKS=1` 可跳过直接调用 CAM 和 VPC API 的检查，仍会运行 AGS 读取探测。
 
 创建脚本会输出 ID，供 shell 变量接收，并将其保存，供后续步骤使用。如果等待失败前服务已返回 ID，这个 ID 也会保留用于清理。在新终端中将同一个 preview CLI 加入 `PATH` 后，可以这样恢复变量：
 

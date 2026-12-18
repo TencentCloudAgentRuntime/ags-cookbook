@@ -27,6 +27,8 @@ flowchart LR
 
 ## 额外前置条件
 
+本场景同时使用 TokenHub、Tool Market 和 Session Space。请核对[公共 CAM 权限表](../README_zh.md#cam-权限参考)。创建资源前，`preflight.sh` 会检查权限和 VPC 的 HAVIP 配额。
+
 除公共 `.env` 之外，本场景还需要以下凭据：
 
 - **一个已 fork `TencentCloudAgentRuntime/ags-cookbook` 的 GitHub 账号。** 你会推送分支并创建 Draft PR，因此请使用自己的 fork `<your-github-user>/ags-cookbook`；练习时不要向上游仓库提交 Pull Request。若 fork 较早，请先把 fork 的 `main` 与上游同步（在 GitHub 上点击 **Sync fork**，或运行 `gh repo sync <your-github-user>/ags-cookbook -b main`），确保 fork 的 `main` 上存在 `examples/deployment-cookbook/brain-hands-session/hands/workspace_server.py`。
@@ -621,4 +623,4 @@ test -n "${RUN_DIR:-}" && rm -rf "$RUN_DIR"
 | 调用模型或 MCP 服务时报 `502 credential_resolution_failed` | 平台未能解析或注入托管凭据。请检查凭据提供商状态、对应 user ID 与 scope 是否存在，以及 VPC 子网是否具备公网出口（NAT 网关与安全组出站规则）。若仍报错，请携带 Harness ID 与 RequestId 联系腾讯云技术支持 |
 | GitHub MCP 返回 `401`，或 AGS Code MCP 返回 `400`/`401` | 令牌无效、末尾带换行符或权限不足，或者 `--mcp-credential` 中的用户 ID 与 scope 和 `agr credential secret set` 不一致（二者都必须是 `brain-hands/github` 和 `brain-hands/ags-code`）。非交互管道传入时请先用 `tr -d '\r\n'` 去掉换行 |
 | 会话中 GitHub MCP 未暴露可调用工具 | 确认已按第 5 步配置 `--mcp-header 'github:X-MCP-Tools=...'`，显式声明本场景所需的 GitHub MCP 工具集合 |
-| 发布时出现 `ResourceInsufficient.HAVIPQuota` | 当前 VPC 的高可用虚拟 IP（HAVIP）配额已用完。请换用有空闲配额的 VPC、清理不再使用的 HAVIP，或在控制台申请提额 |
+| 发布时出现 `ResourceInsufficient.HAVIPQuota` | ① 先按第 8 步清理失败的 Harness；`harness update` 无法修改 VPC 或子网。② 换用 HAVIP 配额有余量的 VPC、清理闲置 Sandbox Tool，或在 VPC 控制台申请提高 HAVIP 配额。③ 重新创建 Harness。 |

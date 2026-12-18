@@ -40,10 +40,27 @@ A configuration change always follows **edit the draft (`update`) → freeze a r
   go install -tags=preview 'github.com/TencentCloudAgentRuntime/ags-cli/cmd/agr@v0.9.0-preview.1'
   ```
 
-- Create an Agent Runtime CAM role by following the official [custom sandbox role and permission guide](https://cloud.tencent.com/document/product/1814/129691), and grant the CLI identity `cam:PassRole` on that role. The platform uses this role to create the Sandbox Tool and to read Agent Registry and TokenHub in the background.
-- The CLI identity can read and write harnesses and model providers, and can create, describe, and delete the underlying Sandbox Tools and Deployments and call `AcquireDeploymentToken`. Later publishes and deletes still manage the underlying resources with the identity of the harness creator.
-- A **VPC subnet and security group** in the target region. Managed harnesses support VPC networking only. Instances need outbound access to model services, Registry, and MCP servers, so make sure the VPC has a NAT gateway or another public egress.
+- A **VPC subnet and security group** in the target region. Managed harnesses support VPC networking only. Instances need outbound access to model services, Registry, and MCP servers, so make sure the VPC has a NAT gateway or another public egress. Creating the underlying Sandbox Tool can consume a high-availability virtual IP (HAVIP) from the per-VPC quota. Prefer a dedicated or idle VPC. After each scenario, run `make cleanup SCENARIO=<scenario>` or `scripts/resources.py cleanup` to release network resources held by the Tool. If publishing fails, check HAVIP usage in the VPC console.
 - The **ApiKeyId of a TokenHub API key** (for example `ak-...`). A model provider stores only the ApiKeyId; Harness, ModelProvider, and their revisions do not contain the key value. At publish time, the platform reads the key and writes it as a literal in the underlying Sandbox Tool's `NetworkPolicy` header-injection rules. Anyone with permission to describe that Tool can read the key, so treat Tool read access as access to the key.
+
+### CAM permissions reference
+
+Configure the runtime role using the [custom sandbox role and permission guide](https://cloud.tencent.com/document/product/1814/129691), then check the permissions for your scenario.
+
+| Identity | Responsibilities and key permissions |
+| --- | --- |
+| CLI caller | Read and write harnesses, revisions and model providers. Grant the caller `cam:PassRole` on the selected runtime role. |
+| CLI caller (harness creator) | Create, describe, update and delete underlying Sandbox Tools and Deployments. Key actions include `ags:CreateSandboxTool`, `ags:CreateDeployment` and `ags:AcquireDeploymentToken`. Instance lookup and cleanup require `ags:DescribeSandboxInstanceList` and `ags:StopSandboxInstance`. Later publishes and deletes continue to use the creator's identity. |
+| CLI caller (scenario-specific) | Session Space requires space creation, lookup and deletion. Tool Market requires Registry reads and credential provider management. Brain-hands also lists AGS API keys in Guangzhou and needs create and delete permissions when using a dedicated key. |
+| Runtime role (`--role-arn`) | Allow the service principal `ags.cloud.tencent.com` to call `sts:AssumeRole` in the trust policy. All scenarios require `tokenhub:DescribeApiKey`. Tool Market also requires `ags:DescribeRegistryRecord` and `ags:GetRegistryRecordFileDownloadURL`. Session Space requires session read/write permissions including `ags:CreateSession` and `ags:DescribeSession`. |
+
+`SecretMultiUser` resolves credentials for the specified user and scope through platform-managed Workload Identity.
+
+| Where a CAM error occurs | Identity to check |
+| --- | --- |
+| CLI list, create or role passing | Verify the current CLI caller's permissions on the resource and its `cam:PassRole` grant on the runtime role. |
+| Platform role assumption, TokenHub or Registry reads, or session access | Inspect the trust policy and attached policies of `--role-arn`. |
+| Underlying Tool or Deployment access during a later publish or delete | Verify that the original harness creator still has permission to manage those resources. |
 
 Every example runs in `ap-chongqing` and passes the region explicitly. Sample output masks account numbers, resource IDs, timestamps, and request IDs.
 
@@ -70,6 +87,8 @@ make preflight SCENARIO=simple
 ```
 
 Preflight checks required values, the preview CLI commands and `agr doctor`. `connect` also checks that the CLI includes `harness web` and requires `curl`. Missing `npx` or Node.js 22.13 or newer produces a warning: only the optional acpx example needs them, so you can continue with the other connection methods. Preflight creates no cloud resources. If it fails, fix the reported problem before continuing.
+
+`scripts/check_prereqs.py` validates the `AGR_ROLE_ARN` format, probes the caller's AGS read permissions for the scenario, and checks runtime role existence, trust and attached policies, subnet IP availability, security group existence and VPC HAVIP quota. Read probes cannot verify write access. If the caller lacks `cam:GetRole` or `vpc:Describe*` permissions, preflight warns which checks require manual verification. Set `PREFLIGHT_ALLOW_FULL_HAVIP=1` only when intentionally reusing an existing gateway in a VPC at quota. `PREFLIGHT_SKIP_CLOUD_CHECKS=1` skips direct CAM and VPC checks while retaining the AGS read probes.
 
 The creation helper returns the ID to the shell and records it for later steps. If a wait fails after the service returns an ID, the ID is kept for cleanup. To recover a variable in a new terminal with the same preview CLI on `PATH`:
 

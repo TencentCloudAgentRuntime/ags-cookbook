@@ -27,6 +27,8 @@ The two regions are intentional: the Brain harness lives in `ap-chongqing` along
 
 ## Additional prerequisites
 
+This scenario uses TokenHub, Tool Market and Session Space together. Review the [shared CAM permissions reference](../README.md#cam-permissions-reference). Before resource creation, `preflight.sh` checks permissions and the VPC HAVIP quota.
+
 Besides the shared `.env`, this scenario needs the following credentials:
 
 - **A GitHub account with a fork of `TencentCloudAgentRuntime/ags-cookbook`.** You will push a branch and open a Draft PR, so use your own fork `<your-github-user>/ags-cookbook` and never open pull requests against upstream to practice. If you forked earlier, sync your fork's `main` with upstream first (click **Sync fork** on GitHub, or run `gh repo sync <your-github-user>/ags-cookbook -b main`) so `examples/deployment-cookbook/brain-hands-session/hands/workspace_server.py` exists on your fork's `main`.
@@ -621,4 +623,4 @@ test -n "${RUN_DIR:-}" && rm -rf "$RUN_DIR"
 | `502 credential_resolution_failed` when calling a model or MCP server | The platform could not resolve or inject the managed credential. Verify that the credential provider is active, the user ID and scope exist, and the VPC subnet has outbound internet access (NAT gateway and security group egress rules). If the error persists, contact Tencent Cloud support with the Harness ID and RequestId |
 | `401` from the GitHub MCP server, or `400`/`401` from the AGS Code MCP server | The token is invalid, has a trailing newline, or is missing permissions — or the credential user ID and scope in `--mcp-credential` differ from `agr credential secret set` (both must be `brain-hands/github` and `brain-hands/ags-code`). When piping secrets non-interactively, strip newlines with `tr -d '\r\n'` |
 | GitHub MCP exposes no callable tools in a session | Ensure `--mcp-header 'github:X-MCP-Tools=...'` is set as shown in step 5 to scope the exposed GitHub MCP toolset |
-| `ResourceInsufficient.HAVIPQuota` while publishing | The VPC has reached its high-availability virtual IP (HAVIP) quota. Switch to a VPC with available capacity, release unused HAVIPs, or request a quota increase |
+| `ResourceInsufficient.HAVIPQuota` while publishing | (1) Clean up the failed harness using step 8 first. `harness update` cannot change the VPC or subnet. (2) Switch to a VPC with free HAVIP capacity, clean up unused Sandbox Tools, or request a HAVIP quota increase in the VPC console. (3) Recreate the harness. |

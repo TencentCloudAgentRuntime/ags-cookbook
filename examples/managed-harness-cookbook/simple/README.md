@@ -177,7 +177,7 @@ The `Status reason` line names the failed step. For an external cause that can b
 agr harness revision publish "$HARNESS_ID" 1 --region "$AGR_REGION" --wait
 ```
 
-An incorrect subnet ID or a region mismatch requires a new Harness with corrected initialization parameters. `harness update` cannot change the saved initialization configuration, so retrying this revision reuses the wrong values. Delete the failed Harness first and clean up any recorded Sandbox Tool as described in step 7.
+An incorrect subnet ID or a region mismatch requires a new Harness with corrected initialization parameters. `harness update` cannot change the saved initialization configuration, so retrying this revision reuses the wrong values. Delete the failed Harness first and clean up any recorded Sandbox Tool as described in step 7. For `ResourceInsufficient.HAVIPQuota`, also clean up using step 7 first, then switch to a VPC with free HAVIP capacity or increase the current VPC quota before recreating the harness.
 
 ## 5. Check the ACP endpoint
 

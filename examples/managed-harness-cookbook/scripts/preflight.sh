@@ -24,6 +24,7 @@ done
   echo 'HARNESS_NAME_SUFFIX must start and end with a lowercase letter or digit, use only lowercase letters, digits, hyphens or dots, must not contain ".." and must not end with ".lock".' >&2; exit 1;
 }
 
+python3 "$(dirname "$0")/check_prereqs.py" --validate-role-arn
 agr version -o json | python3 -c '
 import json, sys
 value = json.load(sys.stdin)
@@ -54,4 +55,5 @@ fi
 
 agr status -o text
 agr doctor --region "$AGR_REGION" -o text
+python3 "$(dirname "$0")/check_prereqs.py" "$scenario"
 echo "Preflight passed: $scenario ($AGR_REGION)."

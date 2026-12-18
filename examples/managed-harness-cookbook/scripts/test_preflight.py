@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -17,9 +18,12 @@ class PreflightTests(unittest.TestCase):
         self.calls = self.bin / "calls"
         (self.bin / "python3").symlink_to(sys.executable)
         self.command("agr", 'printf "%s\\n" "$*" >> "$PREFLIGHT_CALLS"\n'
-                     'if [ "$1" = version ]; then echo \'{"Status":"succeeded","Data":{"Channel":"preview"}}\'; fi')
+                     'if [ "$1 $2" = "$FAIL_PROBE" ]; then '
+                     'echo \'{"Status":"failed","Failure":{"Code":"UnauthorizedOperation"}}\'; exit 4; fi\n'
+                     'if [ "$1" = version ]; then echo \'{"Status":"succeeded","Data":{"Channel":"preview"}}\'; else echo \'{"Status":"succeeded"}\'; fi')
+        (self.bin / "dirname").symlink_to(shutil.which("dirname"))
         self.command("curl")
-        self.env = {**os.environ, "PATH": str(self.bin), "PREFLIGHT_CALLS": str(self.calls),
+        self.env = {**os.environ, "PATH": str(self.bin), "PREFLIGHT_SKIP_CLOUD_CHECKS": "1", "PREFLIGHT_CALLS": str(self.calls),
                     "AGR_REGION": "ap-chongqing", "AGR_ROLE_ARN": "qcs::cam::uin/100000000001:roleName/demo",
                     "HARNESS_SUBNET_ID": "subnet-demo", "HARNESS_SECURITY_GROUP_ID": "sg-demo",
                     "TOKENHUB_API_KEY_ID": "ak-demo", "HARNESS_NAME_SUFFIX": "demo"}
@@ -69,6 +73,21 @@ class PreflightTests(unittest.TestCase):
         self.assertIn("v0.9.0-preview.1", result.stderr)
         self.assertNotIn("doctor", self.calls.read_text())
 
+    def test_probe_failure_blocks_preflight_success(self):
+        self.env["FAIL_PROBE"] = "tool list"
+        result = self.run_preflight("simple")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("UnauthorizedOperation", result.stderr)
+        self.assertNotIn("Preflight passed", result.stdout)
+        self.assertNotIn("deployment list", self.calls.read_text())
+
+    def test_invalid_role_fails_before_any_agr_call(self):
+        self.env["AGR_ROLE_ARN"] = "malformed"
+        result = self.run_preflight("simple")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("AGR_ROLE_ARN", result.stderr)
+        self.assertFalse(self.calls.exists())
+
     def test_missing_required_value_still_blocks_connect(self):
         self.env.pop("AGR_ROLE_ARN")
         result = self.run_preflight()
@@ -82,6 +101,8 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(result.stderr, "")
         self.assertIn("Preflight passed: brain-hands (ap-chongqing).", result.stdout)
         calls = self.calls.read_text()
+        self.assertLess(calls.index("doctor --region"), calls.index("harness list"))
+        self.assertIn("apikey list --region ap-guangzhou", calls)
         for schema in ("session.space.create", "credential.provider.create", "credential.secret.set", "apikey.create"):
             self.assertIn(f"schema {schema} -o json", calls)
         self.assertIn("doctor --region ap-chongqing -o text", calls)
