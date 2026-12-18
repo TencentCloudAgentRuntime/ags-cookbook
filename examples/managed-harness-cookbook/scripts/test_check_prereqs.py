@@ -1,5 +1,6 @@
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime, timezone
+import http.client
 import io
 import json
 import os
@@ -80,6 +81,22 @@ class CloudClientTests(PreflightTest):
                 checks.cloud_call("vpc", "DescribeSubnets", "region", {}, ("id", "private-key", "private-token"))
         self.assertNotIn("private", str(ctx.exception))
 
+    def test_incomplete_read_wrapped_without_traceback(self):
+        with patch.object(checks.request, "build_opener") as opener:
+            opener.return_value.open.side_effect = http.client.IncompleteRead(b"partial")
+            with self.assertRaisesRegex(RuntimeError, "GetRole: could not read Tencent Cloud response") as ctx:
+                checks.cloud_call("cam", "GetRole", "", {}, ("id", "key", ""))
+        self.assertNotIn("Traceback", str(ctx.exception))
+        self.assertNotIn("IncompleteRead", str(ctx.exception))
+
+    def test_no_redirect_returns_none(self):
+        self.assertIsNone(checks.NoRedirect().redirect_request(Mock(), Mock(), Mock(), Mock()))
+
+    def test_error_code_sanitizes_invalid_and_secret_strings(self):
+        self.assertEqual(checks.error_code("AuthFailure.SignatureExpire"), "AuthFailure.SignatureExpire")
+        for value in ("", "x" * 161, "bad space", "SecretId=AKIA123", None, 42):
+            self.assertEqual(checks.error_code(value), "UNKNOWN")
+
     def test_config_fallback_and_per_field_env_precedence(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "config.toml"
@@ -89,10 +106,9 @@ class CloudClientTests(PreflightTest):
                 with patch.object(checks, "tomllib", parser), patch.object(checks, "agr", return_value={
                         "Loaded": True, "ConfigFile": str(path)}), patch.dict(os.environ, {}, clear=True):
                     self.assertEqual(checks.credentials("r"), ("id", "key#1", "token"))
-                    os.environ.update({"AGR_AUTH.SECRET_ID": "env-id", "TENCENTCLOUD_SECRET_ID": "shadowed",
-                                       "TENCENTCLOUD_SECRET_KEY": "env-key"})
+                    os.environ.update({"TENCENTCLOUD_SECRET_ID": "env-id", "TENCENTCLOUD_SECRET_KEY": "env-key"})
                     self.assertEqual(checks.credentials("r"), ("env-id", "env-key", "token"))
-                    os.environ["AGR_AUTH.TOKEN"] = "env-token"
+                    os.environ["TENCENTCLOUD_TOKEN"] = "env-token"
                     self.assertEqual(checks.credentials("r"), ("env-id", "env-key", "env-token"))
 
     def test_missing_credentials_clean_skip(self):
@@ -125,14 +141,41 @@ class RoleTests(PreflightTest):
         with self.assertRaisesRegex(RuntimeError, "no attached policies"):
             checks.check_role(Mock(side_effect=[self.role, {"TotalNum": 0, "List": []}]), "test", "simple")
 
-    def test_known_policy_and_request_fields(self):
-        for name in ("AdministratorAccess", "QcloudAccessForAGSRole"):
-            self.policy["PolicyName"] = name
-            run = Mock(side_effect=[self.role, self.attached])
-            checks.check_role(run, "test", "brain-hands")
-            self.assertEqual([c.args for c in run.call_args_list], [
-                ("GetRole", {"RoleName": "test"}), ("ListAttachedRolePolicies", {"RoleId": "42", "Page": 1, "Rp": 200})])
+    def test_administrator_access_shortcut_skips_get_policy(self):
+        self.policy["PolicyName"] = "AdministratorAccess"
+        run = Mock(side_effect=[self.role, self.attached])
+        checks.check_role(run, "test", "brain-hands")
+        self.assertEqual([c.args for c in run.call_args_list], [
+            ("GetRole", {"RoleName": "test"}), ("ListAttachedRolePolicies", {"RoleId": "42", "Page": 1, "Rp": 200})])
         self.assertFalse(self.err.getvalue())
+
+    def test_non_admin_policy_name_requires_get_policy(self):
+        self.policy["PolicyName"] = "QcloudAccessForAGSRole"
+        doc = {"statement": [{"effect": "allow", "action": ["tokenhub:DescribeApiKey", "ags:*"]}]}
+        run = Mock(side_effect=[self.role, self.attached, {"PolicyDocument": json.dumps(doc)}])
+        checks.check_role(run, "test", "simple")
+        run.assert_any_call("GetPolicy", {"PolicyId": 4})
+
+    def test_list_attached_policies_paginates(self):
+        page1 = {"TotalNum": 3, "List": [{"PolicyId": 1, "PolicyName": "p1"}]}
+        page2 = {"TotalNum": 3, "List": [{"PolicyId": 2, "PolicyName": "p2"}, {"PolicyId": 3, "PolicyName": "p3"}]}
+        doc = {"PolicyDocument": json.dumps({"statement": [{"effect": "allow", "action": ["tokenhub:DescribeApiKey"]}]})}
+        run = Mock(side_effect=[self.role, page1, page2, doc, doc, doc])
+        checks.check_role(run, "test", "simple")
+        pages = [c.args for c in run.call_args_list if c.args[0] == "ListAttachedRolePolicies"]
+        self.assertEqual(pages, [
+            ("ListAttachedRolePolicies", {"RoleId": "42", "Page": 1, "Rp": 200}),
+            ("ListAttachedRolePolicies", {"RoleId": "42", "Page": 2, "Rp": 200})])
+
+    def test_session_scenarios_warn_missing_session_actions(self):
+        policy_doc = {"PolicyDocument": json.dumps({"statement": [{"effect": "allow", "action": ["tokenhub:DescribeApiKey"]}]})}
+        for scenario in ("scaling-session", "brain-hands"):
+            with self.subTest(scenario=scenario):
+                run = Mock(side_effect=[self.role, self.attached, policy_doc])
+                checks.check_role(run, "test", scenario)
+                err = self.err.getvalue()
+                self.assertIn("ags:CreateSession", err)
+                self.assertIn("ags:DescribeSession", err)
 
     def test_custom_policy_missing_actions(self):
         doc = {"statement": [{"effect": "allow", "action": ["ags:CreateSession", "ags:DescribeSession"]},
@@ -157,6 +200,15 @@ class RoleTests(PreflightTest):
                 run = Mock(side_effect=[self.role, self.attached][:index] + [checks.CloudError(action, "UnauthorizedOperation")])
                 checks.check_role(run, "test", "simple")
                 self.assertIn(action, self.err.getvalue())
+                self.assertIn("Caller lacks", self.err.getvalue())
+
+    def test_auth_failure_signature_expire_suggests_credentials(self):
+        run = Mock(side_effect=[checks.CloudError("GetRole", "AuthFailure.SignatureExpire")])
+        checks.check_role(run, "test", "simple")
+        err = self.err.getvalue()
+        self.assertIn("AuthFailure.SignatureExpire", err)
+        self.assertIn("credentials and system clock", err)
+        self.assertNotIn("Caller lacks permission", err)
 
 
 class NetworkTests(PreflightTest):
@@ -185,6 +237,21 @@ class NetworkTests(PreflightTest):
 
     def test_group_missing(self):
         self.group["SecurityGroupSet"] = []
+        with self.assertRaisesRegex(RuntimeError, "Security group sg was not found"):
+            self.check()
+        self.responses[1] = checks.CloudError("DescribeSecurityGroups", "ResourceNotFound")
+        with self.assertRaisesRegex(RuntimeError, "Security group sg was not found"):
+            self.check()
+
+    def test_subnet_resource_not_found_and_malformed_ids(self):
+        self.responses[0] = checks.CloudError("DescribeSubnets", "ResourceNotFound")
+        with self.assertRaisesRegex(RuntimeError, "Subnet subnet was not found in region"):
+            self.check()
+        self.responses[0] = checks.CloudError("DescribeSubnets", "InvalidParameterValue.Malformed")
+        with self.assertRaisesRegex(RuntimeError, "Subnet subnet was not found in region"):
+            self.check()
+        self.responses[0] = self.subnets
+        self.responses[1] = checks.CloudError("DescribeSecurityGroups", "InvalidParameterValue.Malformed")
         with self.assertRaisesRegex(RuntimeError, "Security group sg was not found"):
             self.check()
 
@@ -218,3 +285,84 @@ class NetworkTests(PreflightTest):
                 self.assertEqual(len(calls), 1 if i == 0 else 4)
                 self.assertIn("Warning:", self.err.getvalue())
                 self.responses[i] = orig
+
+
+class MainWiringTests(PreflightTest):
+    def setUp(self):
+        super().setUp()
+        os.environ.update({
+            "AGR_ROLE_ARN": "qcs::cam::uin/1:roleName/test",
+            "AGR_REGION": "ap-chongqing",
+            "HARNESS_SUBNET_ID": "subnet-1",
+            "HARNESS_SECURITY_GROUP_ID": "sg-1",
+            "TENCENTCLOUD_SECRET_ID": "id",
+            "TENCENTCLOUD_SECRET_KEY": "key",
+        })
+
+    def test_preflight_flags_require_strict_one(self):
+        creds = ("id", "key", "")
+        with patch.object(checks, "agr", return_value={"Items": []}), patch.object(checks, "credentials", return_value=creds), \
+                patch.object(checks, "check_role") as role, patch.object(checks, "check_network") as net:
+            for value in ("0", "true", "yes"):
+                os.environ["PREFLIGHT_SKIP_CLOUD_CHECKS"] = value
+                role.reset_mock()
+                net.reset_mock()
+                checks.main("simple")
+                role.assert_called_once()
+                net.assert_called_once()
+            os.environ["PREFLIGHT_SKIP_CLOUD_CHECKS"] = "1"
+            role.reset_mock()
+            net.reset_mock()
+            checks.main("simple")
+            role.assert_not_called()
+            net.assert_not_called()
+
+    def test_cam_and_vpc_region_wiring(self):
+        regions = []
+
+        def cloud_call(service, action, region, params, creds):
+            regions.append((service, region))
+            if service == "cam" and action == "GetRole":
+                return {"RoleInfo": {"RoleId": "1", "PolicyDocument": json.dumps({"statement": [{
+                    "effect": "allow", "principal": {"service": ["ags.cloud.tencent.com"]}, "action": "sts:AssumeRole"}]})}}
+            if service == "cam" and action == "ListAttachedRolePolicies":
+                return {"TotalNum": 1, "List": [{"PolicyId": 1, "PolicyName": "AdministratorAccess"}]}
+            if service == "vpc" and action == "DescribeSubnets":
+                return {"SubnetSet": [{"VpcId": "vpc", "AvailableIpAddressCount": 2}]}
+            if service == "vpc" and action == "DescribeSecurityGroups":
+                return {"SecurityGroupSet": [{}]}
+            if service == "vpc" and action == "DescribeVpcLimits":
+                return {"VpcLimitSet": [{"LimitType": "vpc-max-havips", "LimitValue": 5}]}
+            if service == "vpc" and action == "DescribeHaVips":
+                return {"TotalCount": 0}
+            raise AssertionError((service, action))
+
+        with patch.object(checks, "agr", return_value={"Items": []}), patch.object(checks, "cloud_call", side_effect=cloud_call):
+            checks.main("simple")
+        self.assertTrue(any(s == "cam" and r == "" for s, r in regions))
+        self.assertTrue(any(s == "vpc" and r == "ap-chongqing" for s, r in regions))
+
+    def test_preflight_allow_full_havip_strict_one(self):
+        def full_quota_calls():
+            return [
+                {"SubnetSet": [{"VpcId": "vpc", "AvailableIpAddressCount": 2}]},
+                {"SecurityGroupSet": [{}]},
+                {"VpcLimitSet": [{"LimitType": "vpc-max-havips", "LimitValue": 1}]},
+                {"TotalCount": 1},
+            ]
+
+        def run():
+            self.err.truncate(0)
+            self.err.seek(0)
+            call = Mock(side_effect=full_quota_calls())
+            checks.check_network(call, "region", "subnet", "sg")
+
+        with self.assertRaises(RuntimeError):
+            run()
+        for value in ("0", "true"):
+            os.environ["PREFLIGHT_ALLOW_FULL_HAVIP"] = value
+            with self.assertRaises(RuntimeError):
+                run()
+        os.environ["PREFLIGHT_ALLOW_FULL_HAVIP"] = "1"
+        run()
+        self.assertIn("Warning: VPC vpc has no available HAVIP", self.err.getvalue())

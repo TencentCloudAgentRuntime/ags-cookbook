@@ -177,7 +177,7 @@ agr harness revision get "$HARNESS_ID" 1 --region "$AGR_REGION"
 agr harness revision publish "$HARNESS_ID" 1 --region "$AGR_REGION" --wait
 ```
 
-子网 ID 错误或地域不匹配时，需要修正初始化参数并创建新的 Harness。`harness update` 无法修改已保存的初始化配置，因此重试这个修订仍会使用错误的值。请先删除失败的 Harness，并按第 7 步清理已记录的 Sandbox Tool。 如果原因是 `ResourceInsufficient.HAVIPQuota`，也先按第 7 步清理，再换用 HAVIP 配额有余量的 VPC 或申请提高当前 VPC 的配额，之后重新创建 Harness。
+子网 ID 错误或地域不匹配时，需要修正初始化参数并创建新的 Harness。`harness update` 无法修改已保存的初始化配置，因此重试这个修订仍会使用错误的值。请先删除失败的 Harness，并按第 7 步清理已记录的 Sandbox Tool。如果原因是 `ResourceInsufficient.HAVIPQuota`，也先按第 7 步清理，再换用 HAVIP 配额有余量的 VPC 或申请提高当前 VPC 的配额，之后重新创建 Harness。
 
 ## 5. 检查 ACP 入口
 

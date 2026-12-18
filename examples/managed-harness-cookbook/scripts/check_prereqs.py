@@ -1,6 +1,7 @@
 """Read-only managed harness permission and network preflight."""
 from datetime import datetime, timezone
 import hashlib
+import http.client
 import hmac
 import json
 import os
@@ -99,7 +100,7 @@ def config_auth(path):
 
 def credentials(region):
     names = ("secret_id", "secret_key", "token")
-    values = {k: os.getenv("AGR_AUTH." + k.upper()) or os.getenv("TENCENTCLOUD_" + k.upper()) for k in names}
+    values = {k: os.getenv("TENCENTCLOUD_" + k.upper()) for k in names}
     if not all(values.values()):
         try:
             config = agr("config show", region)
@@ -168,7 +169,7 @@ def cloud_call(service, action, region, params, creds):
             if response.status != 200:
                 raise CloudError(action, f"HTTP{response.status}")
             return data
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError):
         raise RuntimeError(f"{action}: could not read Tencent Cloud response. Check network access and credentials.") from None
 
 
@@ -178,7 +179,10 @@ def optional_read(call, action, params, hint=None):
     except CloudError as exc:
         if not auth_failure(exc.code):
             raise
-        warn(hint or f"Caller lacks permission for {action}. Verify this check manually.")
+        if "UnauthorizedOperation" in exc.code:
+            warn(hint or f"Caller lacks permission for {action}. Verify this check manually.")
+        else:
+            warn(f"{action} failed with {exc.code}. Check Tencent Cloud credentials and system clock, or verify this check manually.")
         return None
 
 
@@ -228,7 +232,7 @@ def check_role(call, name, scenario):
         if len(policies) >= data["TotalNum"]:
             break
         page += 1
-    if any(p["PolicyName"] in ("AdministratorAccess", "QcloudAccessForAGSRole") for p in policies):
+    if any(p["PolicyName"] == "AdministratorAccess" for p in policies):
         print(f'Role "{name}": recognized managed policy attached.')
         return
     missing = {"tokenhub:DescribeApiKey"}
@@ -255,8 +259,14 @@ def check_role(call, name, scenario):
 
 
 def check_network(call, region, subnet, group):
-    data = optional_read(call, "DescribeSubnets", {"SubnetIds": [subnet]},
-                         "Caller lacks vpc:Describe* read permission; check subnet, security group, and VPC HAVIP quota manually in the VPC console.")
+    subnet_hint = ("Caller lacks vpc:Describe* read permission; check subnet, security group, and VPC HAVIP "
+                   "quota manually in the VPC console.")
+    try:
+        data = optional_read(call, "DescribeSubnets", {"SubnetIds": [subnet]}, subnet_hint)
+    except CloudError as exc:
+        if "ResourceNotFound" in exc.code or exc.code == "InvalidParameterValue.Malformed":
+            raise RuntimeError(f"Subnet {subnet} was not found in {region}.") from None
+        raise
     if data is None:
         return
     if not data["SubnetSet"]:
@@ -265,7 +275,12 @@ def check_network(call, region, subnet, group):
     ips = data["SubnetSet"][0]["AvailableIpAddressCount"]
     if ips < 1:
         raise RuntimeError(f"Subnet {subnet} has 0 available IPs.")
-    groups = optional_read(call, "DescribeSecurityGroups", {"SecurityGroupIds": [group]})
+    try:
+        groups = optional_read(call, "DescribeSecurityGroups", {"SecurityGroupIds": [group]})
+    except CloudError as exc:
+        if "ResourceNotFound" in exc.code or exc.code == "InvalidParameterValue.Malformed":
+            raise RuntimeError(f"Security group {group} was not found in {region}.") from None
+        raise
     if groups is not None and not groups["SecurityGroupSet"]:
         raise RuntimeError(f"Security group {group} was not found in {region}.")
     limits = optional_read(call, "DescribeVpcLimits", {"LimitTypes": ["vpc-max-havips"]})
