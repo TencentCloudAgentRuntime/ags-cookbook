@@ -4,7 +4,7 @@
 
 这种拆分的核心是**最小权限**：GitHub 个人访问令牌（PAT）只在 Brain 调用 GitHub MCP 时由平台动态注入，永远不会进入执行仓库代码的构建沙箱。即便仓库里的 `Makefile`、安装脚本或测试代码是恶意的，也窃取不到仓库的推送权限。
 
-完整跑通预计需要 **10 分钟左右**——Hands 沙箱已预装 `python3`、`unittest` 和 `git`，无需下载额外工具链或依赖。完成后会在你自己的 `ags-cookbook` fork 上产出一个真实 Draft PR，文末第 8 步可一键清理全部云资源。动手前请先完成公共[前置条件](../README_zh.md#前置条件)和[配置](../README_zh.md#配置)，并在本场景目录下执行所有命令。示例输出中的账号、资源 ID、时间、请求 ID 和令牌均已脱敏。
+完整跑通预计需要 **10 分钟左右**——Hands 沙箱已预装 `python3`、`unittest` 和 `git`，无需下载额外工具链或依赖。完成后会在你自己的 `ags-cookbook` fork 上产出一个真实 Draft PR。第 8 步会清理本场景由 `scripts/resources.py` 记录的云资源；若在第 1 步创建了专用的 `ap-guangzhou` AGS API Key，还需单独删除该密钥。动手前请先完成公共[前置条件](../README_zh.md#前置条件)和[配置](../README_zh.md#配置)，并在本场景目录下执行所有命令。示例输出中的账号、资源 ID、时间、请求 ID 和令牌均已脱敏。
 
 ## 架构
 
@@ -29,7 +29,7 @@ flowchart LR
 
 除公共 `.env` 之外，本场景还需要以下凭据：
 
-- **一个已 fork `TencentCloudAgentRuntime/ags-cookbook` 的 GitHub 账号。** 你会推送分支并创建 Draft PR，因此请使用自己的 fork `<your-github-user>/ags-cookbook`；练习时不要向上游仓库提交 Pull Request。
+- **一个已 fork `TencentCloudAgentRuntime/ags-cookbook` 的 GitHub 账号。** 你会推送分支并创建 Draft PR，因此请使用自己的 fork `<your-github-user>/ags-cookbook`；练习时不要向上游仓库提交 Pull Request。若 fork 较早，请先把 fork 的 `main` 与上游同步（在 GitHub 上点击 **Sync fork**，或运行 `gh repo sync <your-github-user>/ags-cookbook -b main`），确保 fork 的 `main` 上存在 `examples/deployment-cookbook/brain-hands-session/hands/workspace_server.py`。
 - **该 fork 的 GitHub 个人访问令牌（PAT）**，具备读写仓库内容和 Pull Request 的权限。经典令牌需要 `repo` scope；细粒度令牌需要在 `<your-github-user>/ags-cookbook` 上具备 `Contents: Read and write` 和 `Pull requests: Read and write`。
 - **一个可以在 `ap-guangzhou` 使用默认 `code-interpreter-v1` 沙箱工具的 AGS API Key。** 官方 `AGS 代码执行` MCP 端点运行在 `https://mcp.ap-guangzhou.tencentags.com/code`，所以密钥必须在该地域可用。
 - **一个可以调用 `hy4` 的 TokenHub API Key ID（`ak-...`）。** 公共配置里的 `TOKENHUB_API_KEY_ID` 已经覆盖了它。
@@ -61,14 +61,7 @@ export GITHUB_OWNER='replace-with-your-github-user'
 
 预检会校验公共配置、确认 CLI 是包含托管 Harness 命令的 preview 构建，并运行 `agr doctor`。它不会创建云资源，最后输出 `Preflight passed: brain-hands (ap-chongqing).`
 
-创建一个 AGR Session Space，让 Harness 直接使用 AGR Session 服务而非实例内置会话。对话历史持久化在云端，即使实例重启或替换也能续接同一会话；请确认运行时角色（`--role-arn`）具备读写该 Session Space 的权限：
-
-```bash
-SESSION_SPACE_ID=$(python3 ../scripts/resources.py create brain-hands session-space \
-  --name "$SESSION_SPACE_NAME") && export SESSION_SPACE_ID
-```
-
-如果手头还没有已保存的 `ap-guangzhou` 明文 AGS API Key，现在（已从 `.env` 加载 `HARNESS_NAME_SUFFIX`）为本教程单独创建一个密钥：
+如果手头还没有已保存的 `ap-guangzhou` 明文 AGS API Key，请**先**（已从 `.env` 加载 `HARNESS_NAME_SUFFIX`）为本教程单独创建密钥，再创建 Session Space，这样若出现 `LimitExceeded.APIKeyQuota`，不会在 `.state/brain-hands.json` 里留下已记录的 `SpaceId`：
 
 ```bash
 agr apikey create --region ap-guangzhou --name "harness-bh-$HARNESS_NAME_SUFFIX"
@@ -78,6 +71,13 @@ agr apikey create --region ap-guangzhou --name "harness-bh-$HARNESS_NAME_SUFFIX"
 
 ```bash
 export AGS_API_KEY_ID='ark-replace-me'
+```
+
+创建一个 AGR Session Space，让 Harness 直接使用 AGR Session 服务而非实例内置会话。对话历史持久化在云端，即使实例重启或替换也能续接同一会话；请确认运行时角色（`--role-arn`）具备读写该 Session Space 的权限：
+
+```bash
+SESSION_SPACE_ID=$(python3 ../scripts/resources.py create brain-hands session-space \
+  --name "$SESSION_SPACE_NAME") && export SESSION_SPACE_ID
 ```
 
 ## 2. 登记 TokenHub `hy4` 模型提供商
@@ -282,7 +282,7 @@ agr harness create \
       "HarnessEngineVersion": "1.3.0",
       "DefaultModel": {"ModelProviderId": "mp-********", "Model": "hy4"},
       "ModelProviders": [{"ModelProviderId": "mp-********", "Models": ["hy4"]}],
-      "SessionConfiguration": {"SessionSpaceId": "spc-********"},
+      "SessionConfiguration": {"SessionSpaceId": "space-********-****-****-****-************"},
       "MCPServers": [
         {
           "Name": "github",
@@ -364,6 +364,24 @@ Check:        reachable in <masked>ms
 Local proxy:  agr harness proxy hns-********
 ```
 
+如果 `--wait` 返回 `WAIT_FAILED` 或 `WAIT_TIMEOUT`，当前 shell 里的 `$HARNESS_ID` 可能为空，但 ID 已写入 `.state/brain-hands.json`。先取回并检查修订 1：
+
+```bash
+HARNESS_ID=$(python3 ../scripts/resources.py get brain-hands HarnessId) && export HARNESS_ID
+agr harness revision get "$HARNESS_ID" 1 --region "$AGR_REGION"
+```
+
+根据上面返回的修订状态处理：
+
+- 如果修订仍处于 `PUBLISHING`（例如遇到 `WAIT_TIMEOUT`），直接执行下面的 `--wait` 命令继续等待本次发布完成（不会重复发起新发布）。
+- 如果修订进入了 `PUBLISH_FAILED`，查看 `Status reason` 行；若属于无需修改已保存子网、VPC 或地域配置的外部问题，修复后执行同一条命令重试发布：
+
+```bash
+agr harness revision publish "$HARNESS_ID" 1 --region "$AGR_REGION" --wait
+```
+
+若子网 ID、VPC 或地域选择有误，请按第 8 步清理后，用正确的初始化参数重新创建 Harness。
+
 ## 6. 第一轮：Brain 检查，Hands 实现并测试
 
 整个流程刻意拆成两轮，把第一轮做成**人工评审关口**：Brain 通过 `github` MCP 读取 `examples/deployment-cookbook/brain-hands-session/hands/workspace_server.py`，Hands 沙箱克隆你的 fork 并直接使用内置的 `python3` 与 `unittest` 编写运行单测（无需下载额外依赖或工具链），最后只汇报 `git status --short`、新建测试文件的完整内容以及测试输出，不会推送任何内容。确认无误后（若由 Agent 代跑，请在此暂停并将新文件与测试结果展示给用户确认），再进入第二轮发布。
@@ -392,6 +410,10 @@ reply = json.load(open(os.path.join(os.environ["RUN_DIR"], "turn1.json"), encodi
 failure = reply.get("Failure") or {}
 payload = reply.get("Data") or failure.get("Details") or {}
 print("Status:", reply.get("Status"), failure.get("Code", ""))
+if failure.get("Message"):
+    print("Message:", failure["Message"])
+if failure.get("Hint"):
+    print("Hint:", failure["Hint"])
 print("SessionId:", payload.get("SessionId"))
 print("AffinityId:", payload.get("AffinityId"))
 calls = payload.get("ToolCalls") or []
@@ -511,6 +533,10 @@ reply = json.load(open(os.path.join(os.environ["RUN_DIR"], "turn2.json"), encodi
 failure = reply.get("Failure") or {}
 payload = reply.get("Data") or failure.get("Details") or {}
 print("Status:", reply.get("Status"), failure.get("Code", ""))
+if failure.get("Message"):
+    print("Message:", failure["Message"])
+if failure.get("Hint"):
+    print("Hint:", failure["Hint"])
 calls = payload.get("ToolCalls") or []
 for call in calls:
     title = call.get("Title") or ""
@@ -553,12 +579,20 @@ gh api "repos/$GITHUB_OWNER/ags-cookbook/branches/test/brain-hands-$HARNESS_NAME
 python3 ../scripts/resources.py cleanup brain-hands --yes
 ```
 
-脚本从 `.state/` 读取 ID、地域和端点，依次删除 Harness、Deployment、仍在运行的实例、Sandbox Tool、Model Provider、AGR Session Space（及其中的会话）、两份托管密钥（`brain-hands/github` 和 `brain-hands/ags-code`），最后把 Credential Provider 设为 `DISABLED` 并删除。它会等待删除完成、回查结果，中断后可以重跑。
+脚本从 `.state/` 读取 ID、地域和端点，依次删除 Harness、Deployment、仍在运行的实例、Sandbox Tool、Model Provider、AGR Session Space（及其中的会话）、两份托管密钥（`brain-hands/github` 和 `brain-hands/ags-code`），最后把 Credential Provider 设为 `DISABLED` 并删除。它会等待删除完成、回查结果，中断后可以重跑。它**不会**删除第 1 步在 `ap-guangzhou` 创建的 AGS API Key——该密钥未写入 `.state/brain-hands.json`，因此 `make cleanup SCENARIO=brain-hands` 不会删掉它。
 
-如果在第 1 步中为本教程单独创建了 AGS API Key，也要把它删掉。该命令没有 `--yes` 参数：
+如果在第 1 步中为本教程单独创建了 AGS API Key，请在仍记得 `AGS_API_KEY_ID` 时单独删除。该命令没有 `--yes` 参数：
 
 ```bash
-agr apikey delete "$AGS_API_KEY_ID" --region ap-guangzhou
+test -n "${AGS_API_KEY_ID:-}" && agr apikey delete "$AGS_API_KEY_ID" --region ap-guangzhou
+```
+
+若换了新终端、丢失 `AGS_API_KEY_ID`，可在 `ap-guangzhou` 列出密钥，找到名为 `harness-bh-$HARNESS_NAME_SUFFIX` 的那条，导出其 `KeyId` 后再执行上面的删除命令：
+
+```bash
+agr apikey list --region ap-guangzhou
+export AGS_API_KEY_ID='ark-replace-me'
+test -n "${AGS_API_KEY_ID:-}" && agr apikey delete "$AGS_API_KEY_ID" --region ap-guangzhou
 ```
 
 然后整理 GitHub：不再需要时，在 GitHub 网页端关闭 Draft PR 并删除 fork 上的测试分支，或使用已登录的 `gh` CLI（`gh auth login`）：

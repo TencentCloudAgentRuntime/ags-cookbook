@@ -39,7 +39,7 @@ HARNESS_ID=$(python3 ../scripts/resources.py create revisions harness \
   --name "$HARNESS_NAME" \
   --engine pi \
   --engine-version 1.3.0 \
-  --model "$MODEL_PROVIDER_ID:hy3" \
+  --model "${MODEL_PROVIDER_ID}:hy3" \
   --system-prompt 'When the entire user message is REVISION, reply exactly AGR_COOKBOOK_REV1. Do not use tools for this probe.' \
   --role-arn "$AGR_ROLE_ARN" \
   --subnet-id "$HARNESS_SUBNET_ID" \
@@ -233,9 +233,9 @@ REVISION  NAME  SOURCE    MODELS                    CREATED
 
 ```bash
 agr harness update "$HARNESS_ID" --region "$AGR_REGION" \
-  --model "$MODEL_PROVIDER_ID:hy3" \
-  --model "$MODEL_PROVIDER_ID:$SECOND_MODEL_ID" \
-  --default-model "$MODEL_PROVIDER_ID:$SECOND_MODEL_ID"
+  --model "${MODEL_PROVIDER_ID}:hy3" \
+  --model "${MODEL_PROVIDER_ID}:$SECOND_MODEL_ID" \
+  --default-model "${MODEL_PROVIDER_ID}:$SECOND_MODEL_ID"
 
 agr harness revision diff "$HARNESS_ID" live draft --region "$AGR_REGION"
 ```

@@ -421,6 +421,114 @@ class ResourceTests(unittest.TestCase):
         self.assertIn(["credential", "provider", "update", "agc-owned", "--status", "DISABLED"], calls)
         self.assertFalse(any("delete" in call for call in calls[first_count:]))
 
+    def test_model_provider_delete_retries_resource_in_use_then_succeeds(self):
+        args = argparse.Namespace(scenario="simple", yes=True, dry_run=False)
+        state = self.bound_state(ModelProviderId="mp-owned")
+        delete_attempts = 0
+        present = True
+
+        def execute(region, command):
+            nonlocal delete_attempts, present
+            if command[:3] == ["model-provider", "get", "mp-owned"]:
+                if present:
+                    return 0, {"Status": "succeeded", "Data": {"ModelProvider": {"ModelProviderId": "mp-owned"}}}
+                return 1, {"Status": "failed", "Failure": {"Kind": "not_found"}}
+            if command[:3] == ["model-provider", "delete", "mp-owned"]:
+                delete_attempts += 1
+                if delete_attempts == 1:
+                    return 1, {"Status": "failed", "Failure": {"Code": "ResourceInUse", "Hint": "still referenced"}}
+                present = False
+                return 0, {"Status": "succeeded", "Data": {}}
+            return 0, {"Status": "succeeded", "Data": {}}
+
+        with patch.object(resources, "execute", side_effect=execute), \
+                patch.object(resources.time, "sleep") as sleep, redirect_stdout(io.StringIO()):
+            resources.cleanup(args, self.path, state)
+        self.assertTrue(state["Cleaned"])
+        self.assertEqual(delete_attempts, 2)
+        sleep.assert_called_once_with(2)
+
+    def test_model_provider_delete_resource_in_use_past_deadline_raises(self):
+        args = argparse.Namespace(scenario="simple", yes=True, dry_run=False)
+        state = self.bound_state(ModelProviderId="mp-owned")
+        in_use = {"Status": "failed", "Failure": {"Code": "ResourceInUse.Quota", "Hint": "wait"}}
+
+        def execute(region, command):
+            if command[:3] == ["model-provider", "get", "mp-owned"]:
+                return 0, {"Status": "succeeded", "Data": {"ModelProvider": {"ModelProviderId": "mp-owned"}}}
+            if command[:3] == ["model-provider", "delete", "mp-owned"]:
+                return 1, in_use
+            return 0, {"Status": "succeeded", "Data": {}}
+
+        deadline_values = iter([0.0, 100.0])
+        with patch.object(resources, "execute", side_effect=execute), \
+                patch.object(resources.time, "monotonic", side_effect=lambda: next(deadline_values)), \
+                patch.object(resources.time, "sleep"), redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(RuntimeError, "ResourceInUse"):
+                resources.cleanup(args, self.path, state)
+        self.assertNotIn("Cleaned", state)
+
+    def test_model_provider_delete_non_resource_in_use_fails_immediately(self):
+        args = argparse.Namespace(scenario="simple", yes=True, dry_run=False)
+        state = self.bound_state(ModelProviderId="mp-owned")
+
+        def execute(region, command):
+            if command[:3] == ["model-provider", "get", "mp-owned"]:
+                return 0, {"Status": "succeeded", "Data": {"ModelProvider": {"ModelProviderId": "mp-owned"}}}
+            if command[:3] == ["model-provider", "delete", "mp-owned"]:
+                return 4, {"Status": "failed", "Failure": {"Code": "AuthFailure", "Hint": "denied"}}
+            return 0, {"Status": "succeeded", "Data": {}}
+
+        with patch.object(resources, "execute", side_effect=execute), \
+                patch.object(resources.time, "sleep") as sleep, redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(RuntimeError, "AuthFailure"):
+                resources.cleanup(args, self.path, state)
+        sleep.assert_not_called()
+        self.assertNotIn("Cleaned", state)
+
+    def test_model_provider_delete_retries_suffixed_resource_in_use_then_succeeds(self):
+        args = argparse.Namespace(scenario="simple", yes=True, dry_run=False)
+        state = self.bound_state(ModelProviderId="mp-owned")
+        delete_attempts = 0
+        present = True
+
+        def execute(region, command):
+            nonlocal delete_attempts, present
+            if command[:3] == ["model-provider", "get", "mp-owned"]:
+                if present:
+                    return 0, {"Status": "succeeded", "Data": {"ModelProvider": {"ModelProviderId": "mp-owned"}}}
+                return 1, {"Status": "failed", "Failure": {"Kind": "not_found"}}
+            if command[:3] == ["model-provider", "delete", "mp-owned"]:
+                delete_attempts += 1
+                if delete_attempts == 1:
+                    return 1, {"Status": "failed", "Failure": {"Code": "ResourceInUse.HarnessReference", "Hint": "retry"}}
+                present = False
+                return 0, {"Status": "succeeded", "Data": {}}
+            return 0, {"Status": "succeeded", "Data": {}}
+
+        with patch.object(resources, "execute", side_effect=execute), \
+                patch.object(resources.time, "sleep") as sleep, redirect_stdout(io.StringIO()):
+            resources.cleanup(args, self.path, state)
+        self.assertTrue(state["Cleaned"])
+        self.assertEqual(delete_attempts, 2)
+        sleep.assert_called_once_with(2)
+
+    def test_model_provider_delete_still_present_after_success_raises(self):
+        args = argparse.Namespace(scenario="simple", yes=True, dry_run=False)
+        state = self.bound_state(ModelProviderId="mp-owned")
+
+        def execute(region, command):
+            if command[:3] == ["model-provider", "get", "mp-owned"]:
+                return 0, {"Status": "succeeded", "Data": {"ModelProvider": {"ModelProviderId": "mp-owned"}}}
+            if command[:3] == ["model-provider", "delete", "mp-owned"]:
+                return 0, {"Status": "succeeded", "Data": {}}
+            return 0, {"Status": "succeeded", "Data": {}}
+
+        with patch.object(resources, "execute", side_effect=execute), redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(RuntimeError, "Deletion has not completed"):
+                resources.cleanup(args, self.path, state)
+        self.assertNotIn("Cleaned", state)
+
     def test_brain_hands_cleanup_deletes_session_space_and_both_secrets(self):
         args = argparse.Namespace(scenario="brain-hands", yes=True, dry_run=False)
         state = self.bound_state(HarnessId="hns-owned", SpaceId="spc-owned", ProviderId="agc-owned")

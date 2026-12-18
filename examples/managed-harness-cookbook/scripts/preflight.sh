@@ -20,8 +20,8 @@ for variable in AGR_REGION AGR_ROLE_ARN HARNESS_SUBNET_ID HARNESS_SECURITY_GROUP
     exit 1
   fi
 done
-[[ "$HARNESS_NAME_SUFFIX" =~ ^[a-z0-9][a-z0-9.-]*$ ]] || {
-  echo 'HARNESS_NAME_SUFFIX must start with a lowercase letter or digit and use only lowercase letters, digits, hyphens or dots.' >&2; exit 1;
+[[ "$HARNESS_NAME_SUFFIX" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ && "$HARNESS_NAME_SUFFIX" != *..* && "$HARNESS_NAME_SUFFIX" != *.lock ]] || {
+  echo 'HARNESS_NAME_SUFFIX must start and end with a lowercase letter or digit, use only lowercase letters, digits, hyphens or dots, must not contain ".." and must not end with ".lock".' >&2; exit 1;
 }
 
 agr version -o json | python3 -c '
@@ -32,6 +32,14 @@ if value.get("Status") != "succeeded" or value.get("Data", {}).get("Channel") !=
 '
 agr harness --help >/dev/null
 agr model-provider --help >/dev/null
+
+if [[ "$scenario" == brain-hands ]]; then
+  for schema in session.space.create credential.provider.create credential.secret.set apikey.create; do
+    agr schema "$schema" -o json >/dev/null || {
+      echo "brain-hands needs agr ${schema//./ }; install the preview CLI described in README.md." >&2; exit 1;
+    }
+  done
+fi
 
 if [[ "$scenario" == connect ]]; then
   agr schema harness.web -o json >/dev/null || {

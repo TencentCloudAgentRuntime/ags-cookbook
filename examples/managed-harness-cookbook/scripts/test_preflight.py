@@ -81,7 +81,10 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, "")
         self.assertIn("Preflight passed: brain-hands (ap-chongqing).", result.stdout)
-        self.assertIn("doctor --region ap-chongqing -o text", self.calls.read_text())
+        calls = self.calls.read_text()
+        for schema in ("session.space.create", "credential.provider.create", "credential.secret.set", "apikey.create"):
+            self.assertIn(f"schema {schema} -o json", calls)
+        self.assertIn("doctor --region ap-chongqing -o text", calls)
 
     def test_brain_hands_still_rejects_a_placeholder_suffix(self):
         self.env["HARNESS_NAME_SUFFIX"] = "your-name"
@@ -89,6 +92,38 @@ class PreflightTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("HARNESS_NAME_SUFFIX", result.stderr)
         self.assertFalse(self.calls.exists())
+
+    def test_rejects_invalid_harness_name_suffixes(self):
+        for suffix in ("demo-", "demo.", "a..b", "demo.lock"):
+            with self.subTest(suffix=suffix):
+                self.env["HARNESS_NAME_SUFFIX"] = suffix
+                result = self.run_preflight("simple")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("HARNESS_NAME_SUFFIX", result.stderr)
+                self.assertFalse(self.calls.exists())
+
+    def test_accepts_valid_harness_name_suffixes(self):
+        for suffix in ("a", "demo", "ds-12.10"):
+            with self.subTest(suffix=suffix):
+                self.env["HARNESS_NAME_SUFFIX"] = suffix
+                result = self.run_preflight("simple")
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_brain_hands_stops_before_doctor_when_required_schema_missing(self):
+        for schema in ("session.space.create", "credential.provider.create", "credential.secret.set", "apikey.create"):
+            with self.subTest(schema=schema):
+                if self.calls.exists():
+                    self.calls.unlink()
+                self.command(
+                    "agr",
+                    'if [ "$1" = version ]; then echo \'{"Status":"succeeded","Data":{"Channel":"preview"}}\'; fi\n'
+                    f'if [ "$1" = schema ] && [ "$2" = "{schema}" ]; then exit 2; fi\n'
+                    'printf "%s\\n" "$*" >> "$PREFLIGHT_CALLS"',
+                )
+                result = self.run_preflight("brain-hands")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"brain-hands needs agr {schema.replace('.', ' ')}", result.stderr)
+                self.assertNotIn("doctor", self.calls.read_text())
 
 
 if __name__ == "__main__":

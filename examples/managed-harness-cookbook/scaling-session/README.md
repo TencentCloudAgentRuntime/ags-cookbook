@@ -89,7 +89,7 @@ HARNESS_ID=$(python3 ../scripts/resources.py create scaling-session harness \
   --name "$HARNESS_NAME" \
   --engine pi \
   --engine-version 1.3.0 \
-  --model "$MODEL_PROVIDER_ID:hy3" \
+  --model "${MODEL_PROVIDER_ID}:hy3" \
   --session-space-id "$SESSION_SPACE_ID" \
   --role-arn "$AGR_ROLE_ARN" \
   --subnet-id "$HARNESS_SUBNET_ID" \

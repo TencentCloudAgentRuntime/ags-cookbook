@@ -213,6 +213,26 @@ def remove(region, args, get_args):
         raise RuntimeError("Deletion has not completed; keep the state file and retry cleanup.")
 
 
+def remove_model_provider(region, model_provider_id):
+    if call(region, ["model-provider", "get", model_provider_id], allow_missing=True) is None:
+        return
+    deadline = time.monotonic() + 60
+    while True:
+        code, reply = execute(region, ["model-provider", "delete", model_provider_id, "--yes"])
+        if missing(reply) or (not code and reply.get("Status") == "succeeded"):
+            break
+        failure = reply.get("Failure") or {}
+        err_code = failure.get("Code", "")
+        if err_code == "ResourceInUse" or err_code.startswith("ResourceInUse."):
+            if time.monotonic() < deadline:
+                time.sleep(2)
+                continue
+            raise RuntimeError(f"agr failed: {err_code}. {failure.get('Hint', '')}")
+        raise RuntimeError(f"agr failed: {err_code or 'UNKNOWN'}. {failure.get('Hint', '')}")
+    if call(region, ["model-provider", "get", model_provider_id], allow_missing=True) is not None:
+        raise RuntimeError("Deletion has not completed; keep the state file and retry cleanup.")
+
+
 def cleanup(args, path, state):
     if not state:
         print(f"Nothing recorded for {args.scenario}.")
@@ -253,8 +273,7 @@ def cleanup(args, path, state):
             time.sleep(3)
         remove(region, ["tool", "delete", tool, "--yes", "--wait"], ["tool", "get", tool])
     if state.get("ModelProviderId"):
-        mp = state["ModelProviderId"]
-        remove(region, ["model-provider", "delete", mp, "--yes"], ["model-provider", "get", mp])
+        remove_model_provider(region, state["ModelProviderId"])
     if state.get("SpaceId"):
         space = state["SpaceId"]
         if call(region, ["session", "space", "get", "--space-id", space], allow_missing=True) is not None:

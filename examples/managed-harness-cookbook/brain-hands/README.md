@@ -4,7 +4,7 @@ This tutorial builds a managed harness that works like a small software team: a 
 
 The split enforces least privilege: the platform injects your GitHub PAT only into the Brain's outbound GitHub MCP calls. The build sandbox that executes untrusted repository code never sees the token, so even a malicious `Makefile`, setup script, or test file cannot steal push access to your repositories.
 
-Expect **about 10 minutes** end-to-end — the Hands sandbox comes with `python3`, `unittest`, and `git` preinstalled, so no extra toolchain download is needed. At the end you will have a real Draft PR on your own fork of `ags-cookbook`, and step 8 cleans up every cloud resource automatically. Complete the shared [prerequisites](../README.md#prerequisites) and [configuration](../README.md#configuration) first, and run every command from this directory. Sample outputs mask account numbers, resource IDs, timestamps, request IDs, and tokens.
+Expect **about 10 minutes** end-to-end — the Hands sandbox comes with `python3`, `unittest`, and `git` preinstalled, so no extra toolchain download is needed. At the end you will have a real Draft PR on your own fork of `ags-cookbook`. Step 8 cleans up this scenario's cloud resources recorded by `scripts/resources.py` and, if you created one in step 1, removes the dedicated `ap-guangzhou` AGS API Key separately. Complete the shared [prerequisites](../README.md#prerequisites) and [configuration](../README.md#configuration) first, and run every command from this directory. Sample outputs mask account numbers, resource IDs, timestamps, request IDs, and tokens.
 
 ## Architecture
 
@@ -29,7 +29,7 @@ The two regions are intentional: the Brain harness lives in `ap-chongqing` along
 
 Besides the shared `.env`, this scenario needs the following credentials:
 
-- **A GitHub account with a fork of `TencentCloudAgentRuntime/ags-cookbook`.** You will push a branch and open a Draft PR, so use your own fork `<your-github-user>/ags-cookbook` and never open pull requests against upstream to practice.
+- **A GitHub account with a fork of `TencentCloudAgentRuntime/ags-cookbook`.** You will push a branch and open a Draft PR, so use your own fork `<your-github-user>/ags-cookbook` and never open pull requests against upstream to practice. If you forked earlier, sync your fork's `main` with upstream first (click **Sync fork** on GitHub, or run `gh repo sync <your-github-user>/ags-cookbook -b main`) so `examples/deployment-cookbook/brain-hands-session/hands/workspace_server.py` exists on your fork's `main`.
 - **A GitHub Personal Access Token (PAT) for that fork**, with permission to read and write repository contents and pull requests. A classic token needs the `repo` scope. A fine-grained token needs `Contents: Read and write` and `Pull requests: Read and write` on `<your-github-user>/ags-cookbook` only.
 - **An AGS API Key that may use the default `code-interpreter-v1` sandbox tool in `ap-guangzhou`.** The official `AGS 代码执行` MCP endpoint runs at `https://mcp.ap-guangzhou.tencentags.com/code`, so the key must work in that region.
 - **A TokenHub API Key ID (`ak-...`) that may call `hy4`.** It is already used by the shared `TOKENHUB_API_KEY_ID`.
@@ -61,14 +61,7 @@ export GITHUB_OWNER='replace-with-your-github-user'
 
 Preflight checks the shared values, that the CLI is a preview build with the managed harness commands, and `agr doctor`. It creates no cloud resources and ends with `Preflight passed: brain-hands (ap-chongqing).`
 
-Create an AGR Session Space so the harness uses the AGR Session service instead of instance-local session storage. Conversation history persists in the cloud across instance restarts or replacements; make sure the runtime role (`--role-arn`) can read and write this session space:
-
-```bash
-SESSION_SPACE_ID=$(python3 ../scripts/resources.py create brain-hands session-space \
-  --name "$SESSION_SPACE_NAME") && export SESSION_SPACE_ID
-```
-
-If you do not already have a saved raw AGS API Key value for `ap-guangzhou`, create a dedicated key for this tutorial now (using `HARNESS_NAME_SUFFIX` from `.env`):
+If you do not already have a saved raw AGS API Key value for `ap-guangzhou`, create a dedicated key for this tutorial now (using `HARNESS_NAME_SUFFIX` from `.env`) **before** creating the Session Space, so a `LimitExceeded.APIKeyQuota` error does not leave a recorded `SpaceId` in `.state/brain-hands.json`:
 
 ```bash
 agr apikey create --region ap-guangzhou --name "harness-bh-$HARNESS_NAME_SUFFIX"
@@ -78,6 +71,13 @@ Keep the one-time raw `ApiKey` value ready to paste into the hidden prompt in st
 
 ```bash
 export AGS_API_KEY_ID='ark-replace-me'
+```
+
+Create an AGR Session Space so the harness uses the AGR Session service instead of instance-local session storage. Conversation history persists in the cloud across instance restarts or replacements; make sure the runtime role (`--role-arn`) can read and write this session space:
+
+```bash
+SESSION_SPACE_ID=$(python3 ../scripts/resources.py create brain-hands session-space \
+  --name "$SESSION_SPACE_NAME") && export SESSION_SPACE_ID
 ```
 
 ## 2. Register the TokenHub `hy4` model provider
@@ -282,7 +282,7 @@ agr harness create \
       "HarnessEngineVersion": "1.3.0",
       "DefaultModel": {"ModelProviderId": "mp-********", "Model": "hy4"},
       "ModelProviders": [{"ModelProviderId": "mp-********", "Models": ["hy4"]}],
-      "SessionConfiguration": {"SessionSpaceId": "spc-********"},
+      "SessionConfiguration": {"SessionSpaceId": "space-********-****-****-****-************"},
       "MCPServers": [
         {
           "Name": "github",
@@ -364,6 +364,24 @@ Check:        reachable in <masked>ms
 Local proxy:  agr harness proxy hns-********
 ```
 
+If `--wait` returns `WAIT_FAILED` or `WAIT_TIMEOUT`, `$HARNESS_ID` may be empty in the shell but was saved in `.state/brain-hands.json`. Recover it and inspect revision 1:
+
+```bash
+HARNESS_ID=$(python3 ../scripts/resources.py get brain-hands HarnessId) && export HARNESS_ID
+agr harness revision get "$HARNESS_ID" 1 --region "$AGR_REGION"
+```
+
+Check the revision status returned above:
+
+- If the revision is still `PUBLISHING` (for example after `WAIT_TIMEOUT`), follow the ongoing publish with `--wait` below (this skips starting a duplicate publish).
+- If the revision ended in `PUBLISH_FAILED`, read the `Status reason` line. For an external issue that does not require changing the saved subnet, VPC, or region configuration, fix it and retry publishing the same revision:
+
+```bash
+agr harness revision publish "$HARNESS_ID" 1 --region "$AGR_REGION" --wait
+```
+
+If the subnet ID, VPC, or region choice was wrong, follow step 8 to clean up and recreate the harness with corrected initialization parameters.
+
 ## 6. Turn 1: inspect in Brain, implement and test in Hands
 
 The workflow is split into two turns on purpose. Turn 1 acts as a **human review gate**: Brain reads `examples/deployment-cookbook/brain-hands-session/hands/workspace_server.py` through `github` MCP, Hands clones your fork and runs unit tests with the sandbox's preinstalled `python3` and `unittest` (no extra packages or toolchains downloaded), and the harness returns `git status --short`, the complete new test file, and the test output — without pushing anything. Review the output (if an agent is driving this tutorial, pause and show the new file and test result to the user) before running Turn 2.
@@ -392,6 +410,10 @@ reply = json.load(open(os.path.join(os.environ["RUN_DIR"], "turn1.json"), encodi
 failure = reply.get("Failure") or {}
 payload = reply.get("Data") or failure.get("Details") or {}
 print("Status:", reply.get("Status"), failure.get("Code", ""))
+if failure.get("Message"):
+    print("Message:", failure["Message"])
+if failure.get("Hint"):
+    print("Hint:", failure["Hint"])
 print("SessionId:", payload.get("SessionId"))
 print("AffinityId:", payload.get("AffinityId"))
 calls = payload.get("ToolCalls") or []
@@ -511,6 +533,10 @@ reply = json.load(open(os.path.join(os.environ["RUN_DIR"], "turn2.json"), encodi
 failure = reply.get("Failure") or {}
 payload = reply.get("Data") or failure.get("Details") or {}
 print("Status:", reply.get("Status"), failure.get("Code", ""))
+if failure.get("Message"):
+    print("Message:", failure["Message"])
+if failure.get("Hint"):
+    print("Hint:", failure["Hint"])
 calls = payload.get("ToolCalls") or []
 for call in calls:
     title = call.get("Title") or ""
@@ -553,12 +579,20 @@ If the branch or PR already exists, continue the same session with a prompt that
 python3 ../scripts/resources.py cleanup brain-hands --yes
 ```
 
-The helper reads the IDs, region, and endpoint from `.state/`, then removes the Harness, the Deployment, any active Instances, the Sandbox Tool, the Model Provider, the AGR Session Space (and its sessions), both managed secrets (`brain-hands/github` and `brain-hands/ags-code`), and finally disables and deletes the Credential Provider. It waits for deletion, verifies the result, and can be rerun after an interruption.
+The helper reads the IDs, region, and endpoint from `.state/`, then removes the Harness, the Deployment, any active Instances, the Sandbox Tool, the Model Provider, the AGR Session Space (and its sessions), both managed secrets (`brain-hands/github` and `brain-hands/ags-code`), and finally disables and deletes the Credential Provider. It waits for deletion, verifies the result, and can be rerun after an interruption. It does **not** delete an `ap-guangzhou` AGS API Key created in step 1 — that key is not tracked in `.state/brain-hands.json`, so `make cleanup SCENARIO=brain-hands` will not remove it.
 
-If you created a dedicated AGS API Key in step 1, delete it as well. There is no `--yes` flag on this command:
+If you created a dedicated AGS API Key in step 1, delete it separately when `AGS_API_KEY_ID` is still set. There is no `--yes` flag on this command:
 
 ```bash
-agr apikey delete "$AGS_API_KEY_ID" --region ap-guangzhou
+test -n "${AGS_API_KEY_ID:-}" && agr apikey delete "$AGS_API_KEY_ID" --region ap-guangzhou
+```
+
+If you opened a new terminal and lost `AGS_API_KEY_ID`, list keys in `ap-guangzhou`, find the one named `harness-bh-$HARNESS_NAME_SUFFIX`, export its `KeyId`, then run the delete command above:
+
+```bash
+agr apikey list --region ap-guangzhou
+export AGS_API_KEY_ID='ark-replace-me'
+test -n "${AGS_API_KEY_ID:-}" && agr apikey delete "$AGS_API_KEY_ID" --region ap-guangzhou
 ```
 
 Then tidy GitHub: when you no longer need them, close the Draft PR and delete the test branch on your fork in the GitHub web UI, or with an authenticated `gh` CLI (`gh auth login`):

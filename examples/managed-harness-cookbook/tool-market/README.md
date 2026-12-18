@@ -55,7 +55,7 @@ HARNESS_ID=$(python3 ../scripts/resources.py create tool-market harness \
   --name "$HARNESS_NAME" \
   --engine pi \
   --engine-version 1.3.0 \
-  --model "$MODEL_PROVIDER_ID:hy3" \
+  --model "${MODEL_PROVIDER_ID}:hy3" \
   --role-arn "$AGR_ROLE_ARN" \
   --subnet-id "$HARNESS_SUBNET_ID" \
   --security-group-id "$HARNESS_SECURITY_GROUP_ID" \

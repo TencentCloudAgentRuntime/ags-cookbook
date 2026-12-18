@@ -100,7 +100,7 @@ agr harness create \
   --name "$HARNESS_NAME" \
   --engine "$HARNESS_ENGINE" \
   --engine-version "$HARNESS_ENGINE_VERSION" \
-  --model "$MODEL_PROVIDER_ID:hy3" \
+  --model "${MODEL_PROVIDER_ID}:hy3" \
   --system-prompt 'You are a concise assistant. Answer in one short paragraph.' \
   --role-arn "$AGR_ROLE_ARN" \
   --subnet-id "$HARNESS_SUBNET_ID" \
@@ -143,7 +143,7 @@ HARNESS_ID=$(python3 ../scripts/resources.py create simple harness \
   --name "$HARNESS_NAME" \
   --engine "$HARNESS_ENGINE" \
   --engine-version "$HARNESS_ENGINE_VERSION" \
-  --model "$MODEL_PROVIDER_ID:hy3" \
+  --model "${MODEL_PROVIDER_ID}:hy3" \
   --system-prompt 'You are a concise assistant. Answer in one short paragraph.' \
   --role-arn "$AGR_ROLE_ARN" \
   --subnet-id "$HARNESS_SUBNET_ID" \

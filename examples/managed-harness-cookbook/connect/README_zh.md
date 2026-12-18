@@ -44,7 +44,7 @@ HARNESS_ID=$(python3 ../scripts/resources.py create connect harness \
   --name "$HARNESS_NAME" \
   --engine dsh \
   --engine-version 0.2.1-rc.2 \
-  --model "$MODEL_PROVIDER_ID:hy3" \
+  --model "${MODEL_PROVIDER_ID}:hy3" \
   --role-arn "$AGR_ROLE_ARN" \
   --subnet-id "$HARNESS_SUBNET_ID" \
   --security-group-id "$HARNESS_SECURITY_GROUP_ID" \
