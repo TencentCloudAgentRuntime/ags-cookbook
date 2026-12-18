@@ -199,7 +199,7 @@ Check:        reachable in <masked>ms
 Local proxy:  agr harness proxy hns-********
 ```
 
-The first check may wait for an instance to start. If it returns `ACP_UNAVAILABLE`, wait a moment and retry.
+The first check may wait for an instance to start. If it returns `ACP_UNAVAILABLE` or a transient `ACP_HTTP_ERROR` (`429`, `deployment_capacity_exhausted`) right after publish, wait a few seconds and retry.
 
 ## 6. Send one prompt
 

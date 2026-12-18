@@ -199,7 +199,7 @@ Check:        reachable in <masked>ms
 Local proxy:  agr harness proxy hns-********
 ```
 
-首次检查可能要等实例启动。如果返回 `ACP_UNAVAILABLE`，等待一会儿再重试。
+首次检查可能要等实例启动。如果刚发布完返回 `ACP_UNAVAILABLE` 或短暂的 `ACP_HTTP_ERROR`（`429` / `deployment_capacity_exhausted`），等待几秒后重试即可。
 
 ## 6. 对话一次
 
