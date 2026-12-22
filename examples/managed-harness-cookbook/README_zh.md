@@ -29,7 +29,7 @@
   # go install github.com/TencentCloudAgentRuntime/ags-cli/cmd/agr@v1.0.0
   ```
 
-  自 `v1.0.0` 起，各平台只分发**单个 `agr` 可执行文件**，默认以 **stable** 模式启动。设置 **`AGR_UNSTABLE_PREVIEW=1`** 后才会启用 preview 命令（也可写在 `.env` 中，执行 `source .env` 后再运行 `agr`）：
+  自 `v1.0.0` 起，各平台只分发**单个 `agr` 可执行文件**，默认以 **stable** 模式启动。请在当前 Shell 中导出 **`AGR_UNSTABLE_PREVIEW=1`** 以启用 preview 命令。若已在 `.env` 中设置该变量，请在 Bash 或 Zsh 中执行 `set -a; source .env; set +a` 导出全部配置，再运行 `agr`。
 
   ```bash
   export AGR_UNSTABLE_PREVIEW=1
@@ -73,7 +73,7 @@
 
 ## 配置
 
-辅助脚本需要 Python 3 和 Bash。若 CLI 从 TOML 配置读取 SecretID，请使用 Python 3.11 或更新版本。在本目录准备一次公共配置：
+辅助脚本需要 Bash 和 Python 3.9 或更新版本。Python 3.9 和 3.10 无需安装额外依赖即可从 `agr` 写入的标准 TOML 配置的 `[auth]` 节读取 SecretID。请在本目录准备一次公共配置：
 
 ```bash
 make setup

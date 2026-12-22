@@ -70,37 +70,27 @@ region = os.environ["AGR_REGION"]
 harness_id = os.environ["HARNESS_ID"]
 tool_id = os.environ["HARNESS_TOOL_ID"]
 
-def run(cmd):
-    p = subprocess.run(cmd, capture_output=True, text=True)
-    return p.returncode, p.stdout, p.stderr
-
-def fail_env(code, stdout):
-    try:
-        env = json.loads(stdout)
-    except json.JSONDecodeError:
-        print(stdout or "agr returned non-JSON output", file=sys.stderr)
-        return 1
-    failure = env.get("Failure") or {}
+def fail(failure):
     for key in ("Code", "Message", "Hint"):
-        if failure.get(key):
-            print(f"Failure.{key}: {failure[key]}", file=sys.stderr)
-    return 1
+        print(f"Failure.{key}: {failure.get(key) or 'unavailable'}", file=sys.stderr)
+    sys.exit(1)
 
-rc, out, err = run([
+def run(cmd):
+    result = subprocess.run(cmd, stdout=subprocess.PIPE, text=True)
+    try:
+        env = json.loads(result.stdout)
+    except json.JSONDecodeError as exc:
+        fail({"Message": f"{' '.join(cmd[:3])} returned invalid JSON: {exc}"})
+    if result.returncode:
+        fail(env.get("Failure") or {})
+    return env
+
+env = run([
     "agr", "harness", "prompt", harness_id,
     "--region", region, "-o", "json", "REVISION",
 ])
-if err:
-    sys.stderr.write(err)
-if rc != 0:
-    sys.exit(fail_env(rc, out))
-try:
-    env = json.loads(out)
-except json.JSONDecodeError:
-    print(out, file=sys.stderr)
-    sys.exit(1)
-if env.get("Status") != "success":
-    sys.exit(fail_env(1, out))
+if env.get("Status") != "succeeded":
+    fail(env.get("Failure") or {})
 data = env.get("Data") or {}
 stop = data.get("StopReason")
 reply = data.get("Reply")
@@ -113,21 +103,12 @@ if reply != expected:
     print(f"Expected revision marker {expected!r}, got {reply!r}", file=sys.stderr)
     sys.exit(1)
 
-rc, out, err = run([
+env = run([
     "agr", "instance", "list", "--tool-id", tool_id,
     "--region", region, "--all", "-o", "json",
 ])
-if err:
-    sys.stderr.write(err)
-if rc != 0:
-    sys.exit(fail_env(rc, out))
-try:
-    env = json.loads(out)
-except json.JSONDecodeError:
-    print(out, file=sys.stderr)
-    sys.exit(1)
-if env.get("Status") != "success":
-    sys.exit(fail_env(1, out))
+if env.get("Status") != "succeeded":
+    fail(env.get("Failure") or {})
 items = (env.get("Data") or {}).get("Items") or []
 running = [i for i in items if i.get("Status") == "RUNNING"]
 if len(running) != 1:

@@ -374,7 +374,7 @@ Harness 必须有 **PUBLISHED 的 DSH 修订**，且 Deployment 为 **ACTIVE**�
 agr harness web "$HARNESS_ID" --region "$AGR_REGION" -o text
 ```
 
-命令先获取短期 Deployment Token，再等待 **3080** 服务端口上的 HTTPS Webview 根路径返回 HTTP 200。ACP 仍使用 **8080** 端口和 `/acp`。准备和就绪探测共用 90 秒超时，可用 `--timeout 2m` 调整，或按 Ctrl+C 取消。启动期间遇到 HTTP 404、502 或 503 会重试；**首次打开时不会对 HTTP `429` 自动重试**。若在实例冷启动阶段出现 `ACP_HTTP_ERROR` 且错误为 `deployment_capacity_exhausted`，请等待数秒后重新运行命令或刷新浏览器。认证失败会立即返回。
+命令先获取短期 Deployment Token，再等待 **3080** 服务端口上的 HTTPS Webview 根路径返回 HTTP 200。ACP 仍使用 **8080** 端口和 `/acp`。准备和就绪探测共用 90 秒超时，可用 `--timeout 2m` 调整，或按 Ctrl+C 取消。就绪探测超时会返回 `WEB_READY_TIMEOUT`。启动期间遇到 HTTP 404、502 或 503 时，命令会重试。认证失败会立即返回。遇到 HTTP 429 时，命令会返回 `WEB_READY_FAILED`（`Failure.Details.HTTPStatus=429`），在打开浏览器前退出，不会自动重试。请等待数秒后重新运行 `agr harness web`。
 
 就绪探测可能启动实例。CLI 会将网关确认的亲和值带入浏览器 URL，请求在运行 CLI 的机器上启动浏览器，然后退出。`Browser launch requested: true` 表示已发出启动请求，页面由浏览器渲染。使用控制台无需本地代理，也无需保持 CLI 运行。
 
@@ -442,8 +442,9 @@ rm -f acp.env
 | `HARNESS_WEB_UNSUPPORTED_ENGINE` | 已发布修订不是 DSH。只有 DSH 草稿还不够，需要创建并发布 DSH 修订、替换旧实例，或直接使用第 1 步的 DSH Harness |
 | `HARNESS_NOT_PUBLISHED` 或 `HARNESS_NOT_DEPLOYED` | 用 `harness status` 检查并完成 DSH 修订发布，再打开控制台 |
 | `DEPLOYMENT_NOT_ACTIVE` | 用 `deployment get` 检查，等待 Deployment 进入 `ACTIVE` |
-| `WEB_READY_TIMEOUT` | Web 控制台未在时限内就绪。检查 Deployment 和实例状态，或调大 `--timeout` |
-| `WEB_READY_FAILED` | 就绪探测失败。检查返回的 HTTP 状态或网络连通性。如果是 HTTP 401 或 403，检查 Deployment 访问权限并获取新 Token |
-| 首次 `web` 打开或 `endpoint --check` 时出现 `ACP_HTTP_ERROR`、HTTP `429` / `deployment_capacity_exhausted` | 首个实例启动时部署容量可能短暂耗尽。`agr harness web` 在首次打开时不会自动重试 `429`；等待数秒后重试命令或刷新页面 |
-| 发布或打开控制台时出现 `WAIT_TIMEOUT` | 执行 `agr harness revision get`：若修订仍为 `PUBLISHING`，用 `agr harness revision publish "$HARNESS_ID" <revision> --region "$AGR_REGION" --wait` 继续等待；若为 `PUBLISH_FAILED`，查看 `Status reason`、修复问题后重试发布同一修订 |
+| `agr harness web` 返回 `WEB_READY_TIMEOUT` | Web 控制台未在时限内就绪。请检查 Deployment 和实例状态，或调大 `--timeout` |
+| `agr harness web` 返回 `WEB_READY_FAILED`，且 `Failure.Details.HTTPStatus=429` | 命令在打开浏览器前退出，不会自动重试 HTTP 429。请等待数秒后重新运行 `agr harness web` |
+| 其他 `WEB_READY_FAILED` 错误 | 请检查返回的 HTTP 状态或网络连通性。如果是 HTTP 401 或 403，请检查 Deployment 访问权限并获取新 Token |
+| `endpoint --check`、`prompt` 或 `acp` 返回 `ACP_HTTP_ERROR`，并报告 HTTP 429 和 `deployment_capacity_exhausted` | 实例启动期间 Deployment 容量可能暂时耗尽。请等待数秒后重试 ACP 请求 |
+| `harness create --wait` 或 `revision publish --wait` 返回 `WAIT_TIMEOUT` | 请执行 `agr harness revision get`。若状态为 `PUBLISHING`，用 `agr harness revision publish "$HARNESS_ID" <revision> --region "$AGR_REGION" --wait` 继续等待。若状态为 `PUBLISH_FAILED`，请查看 `Status reason`，修复问题后重新发布同一修订 |
 | `BROWSER_OPEN_FAILED` | CLI 无法在那台机器上启动浏览器。使用 `--no-open --show-token`，将 `AccessURL` 复制到浏览器打开 |

@@ -222,15 +222,42 @@ agr harness revision create "$HARNESS_ID" --region "$AGR_REGION" --publish --wai
 
 With `pi@1.3.0` and the official GitHub MCP server, `X-MCP-Tools` scopes the exposed toolset so the model sees a compact, least-privilege list instead of every GitHub MCP tool.
 
-Publishing revision 3 still leaves revision-2 instances running until you delete them. Remove those instances before verifying GitHub on the new revision:
+After publishing revision 3, pause requests to this dedicated harness. The following commands delete all running instances of its Tool, including any that still use revision 2. If listing or deletion fails, verification stops. A successful check prints the branch count only after confirming a completed `mcp__github__list_branches` call in `Data.ToolCalls`.
 
 ```bash
-agr instance list --tool-id "$HARNESS_TOOL_ID" --region "$AGR_REGION"
-export HARNESS_INSTANCE_ID='replace-with-rev2-instance-id'
-agr instance delete "$HARNESS_INSTANCE_ID" --region "$AGR_REGION" --yes --wait
+remove_old_instances() {
+  local instances ids instance_id
+  : "${HARNESS_TOOL_ID:?Set HARNESS_TOOL_ID to the dedicated Tool ID from step 1}"
+  instances=$(agr instance list --tool-id "$HARNESS_TOOL_ID" --region "$AGR_REGION" --all -o json) || return 1
+  ids=$(python3 -c '
+import json, sys
+env = json.load(sys.stdin)
+if env.get("Status") != "succeeded":
+    sys.exit(env.get("Failure") or "Instance listing failed")
+for item in env["Data"]["Items"] or []:
+    if item["Status"] == "RUNNING":
+        print(item["InstanceId"])
+' <<< "$instances") || return 1
+  while IFS= read -r instance_id; do
+    [ -n "$instance_id" ] || continue
+    agr instance delete "$instance_id" --region "$AGR_REGION" --yes --wait || return 1
+  done <<< "$ids"
+}
 
-agr harness prompt "$HARNESS_ID" --region "$AGR_REGION" \
-  'Use the github MCP server to list branches on facebook/react and reply with only the branch count as a number.'
+remove_old_instances &&
+result=$(agr harness prompt "$HARNESS_ID" --region "$AGR_REGION" -o json \
+  'Use the github MCP server to list branches on facebook/react and reply with only the branch count as a number.') &&
+python3 -c '
+import json, sys
+env = json.load(sys.stdin)
+if env.get("Status") != "succeeded":
+    sys.exit(env.get("Failure") or "Prompt failed")
+data = env["Data"]
+if not any(call.get("Title") == "mcp__github__list_branches" and call.get("Status") == "completed"
+           for call in data.get("ToolCalls") or []):
+    sys.exit("No completed mcp__github__list_branches call found")
+print(data["Reply"])
+' <<< "$result"
 ```
 
 Keep `${credential}` inside single quotes so the shell does not expand it. When an instance calls the MCP server, the platform reads the secret and replaces `${credential}`; the secret is never written to the harness or its revisions.

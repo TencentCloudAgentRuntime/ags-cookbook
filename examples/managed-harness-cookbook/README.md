@@ -29,7 +29,7 @@ A configuration change always follows **edit the draft (`update`) → freeze a r
   # go install github.com/TencentCloudAgentRuntime/ags-cli/cmd/agr@v1.0.0
   ```
 
-  Starting with `v1.0.0`, each platform ships a **single `agr` binary** that runs in **stable** mode by default. Enable preview commands by setting **`AGR_UNSTABLE_PREVIEW=1`** in the shell (or keep it in `.env` and `source .env` before running `agr`):
+  Starting with `v1.0.0`, each platform ships a **single `agr` binary** that runs in **stable** mode by default. To enable preview commands, export **`AGR_UNSTABLE_PREVIEW=1`** in your shell. If you set it in `.env`, run `set -a; source .env; set +a` in Bash or Zsh to export all settings before running `agr`.
 
   ```bash
   export AGR_UNSTABLE_PREVIEW=1
@@ -73,7 +73,7 @@ Run `make run` in this directory to list the scenarios. It only prints navigatio
 
 ## Configuration
 
-Install Python 3 and Bash for the helper scripts. If the CLI reads the SecretID from its TOML config, use Python 3.11 or newer. Prepare the shared configuration once from this directory:
+The helper scripts require Bash and Python 3.9 or later. Python 3.9 and 3.10 can read the SecretID from the standard TOML `[auth]` section written by `agr` without additional packages. Prepare the shared configuration once from this directory:
 
 ```bash
 make setup

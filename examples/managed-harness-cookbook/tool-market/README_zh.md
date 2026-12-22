@@ -222,15 +222,42 @@ agr harness revision create "$HARNESS_ID" --region "$AGR_REGION" --publish --wai
 
 在 `pi@1.3.0` 配合官方 GitHub MCP 时，通过 `X-MCP-Tools` 收窄暴露给模型的工具集合，避免启用全部 GitHub MCP 工具，便于按最小权限使用。
 
-发布修订 3 后，仍运行在修订 2 上的实例不会自动下线。验证 GitHub MCP 前请先删除这些旧实例：
+发布修订 3 后，请暂停向本示例的专用 Harness 发送请求。以下命令会删除其 Tool 下所有运行中的实例，包括仍使用修订 2 的实例。若查询或删除失败，验证将停止。只有确认 `Data.ToolCalls` 中存在状态为 `completed` 的 `mcp__github__list_branches` 调用后，才会输出分支数量。
 
 ```bash
-agr instance list --tool-id "$HARNESS_TOOL_ID" --region "$AGR_REGION"
-export HARNESS_INSTANCE_ID='replace-with-rev2-instance-id'
-agr instance delete "$HARNESS_INSTANCE_ID" --region "$AGR_REGION" --yes --wait
+remove_old_instances() {
+  local instances ids instance_id
+  : "${HARNESS_TOOL_ID:?Set HARNESS_TOOL_ID to the dedicated Tool ID from step 1}"
+  instances=$(agr instance list --tool-id "$HARNESS_TOOL_ID" --region "$AGR_REGION" --all -o json) || return 1
+  ids=$(python3 -c '
+import json, sys
+env = json.load(sys.stdin)
+if env.get("Status") != "succeeded":
+    sys.exit(env.get("Failure") or "Instance listing failed")
+for item in env["Data"]["Items"] or []:
+    if item["Status"] == "RUNNING":
+        print(item["InstanceId"])
+' <<< "$instances") || return 1
+  while IFS= read -r instance_id; do
+    [ -n "$instance_id" ] || continue
+    agr instance delete "$instance_id" --region "$AGR_REGION" --yes --wait || return 1
+  done <<< "$ids"
+}
 
-agr harness prompt "$HARNESS_ID" --region "$AGR_REGION" \
-  'Use the github MCP server to list branches on facebook/react and reply with only the branch count as a number.'
+remove_old_instances &&
+result=$(agr harness prompt "$HARNESS_ID" --region "$AGR_REGION" -o json \
+  'Use the github MCP server to list branches on facebook/react and reply with only the branch count as a number.') &&
+python3 -c '
+import json, sys
+env = json.load(sys.stdin)
+if env.get("Status") != "succeeded":
+    sys.exit(env.get("Failure") or "Prompt failed")
+data = env["Data"]
+if not any(call.get("Title") == "mcp__github__list_branches" and call.get("Status") == "completed"
+           for call in data.get("ToolCalls") or []):
+    sys.exit("No completed mcp__github__list_branches call found")
+print(data["Reply"])
+' <<< "$result"
 ```
 
 `${credential}` 必须写在单引号里，避免被 shell 展开。平台在实例访问 MCP 时读取密钥并替换 `${credential}`，密钥不会写进 Harness 或修订。

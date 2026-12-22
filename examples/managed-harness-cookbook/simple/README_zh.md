@@ -179,7 +179,9 @@ agr harness revision publish "$HARNESS_ID" 1 --region "$AGR_REGION" --wait
 
 如果 `--wait` 返回 `WAIT_TIMEOUT`，服务端可能仍在发布。用 `agr harness revision get "$HARNESS_ID" 1 --region "$AGR_REGION"` 查看修订状态。若仍为 `PUBLISHING`，继续执行 `agr harness revision publish "$HARNESS_ID" 1 --region "$AGR_REGION" --wait` 等待；若为 `PUBLISH_FAILED`，读取 `Status reason` 并按上文处理。
 
-子网 ID 错误或地域不匹配时，需要修正初始化参数并创建新的 Harness。`harness update` 无法修改已保存的初始化配置，因此重试这个修订仍会使用错误的值。请先删除失败的 Harness，并按第 7 步清理已记录的 Sandbox Tool 和 Model Provider，然后从**第 3 步**（登记 Model Provider）重新开始，再创建 Harness。如果原因是 `ResourceInsufficient.HAVIPQuota`，也先按第 7 步清理，再换用 HAVIP 配额有余量的 VPC 或申请提高当前 VPC 的配额，然后从第 3 步重试。
+如果子网、VPC、地域或安全组配置有误，请先按**第 7 步**清理失败的 Harness 和已记录的资源，再修改 `../.env`。`harness update` 无法修改已保存的初始化配置，因此需要新建 Harness。若错误为 `ResourceInsufficient.HAVIPQuota`，也请先完成第 7 步，再选择 HAVIP 配额有余量的 VPC 或申请提高配额。
+
+修正 `../.env` 后，请在 `simple` 目录执行 `set -a; source ../.env; set +a` 重新加载配置，再执行 `(cd .. && make preflight SCENARIO=simple)`。预检通过后，从**第 3 步**重新开始，登记 Model Provider 并创建新的 Harness。
 
 ## 5. 检查 ACP 入口
 

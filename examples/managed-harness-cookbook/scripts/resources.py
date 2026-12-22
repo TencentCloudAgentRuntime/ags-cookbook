@@ -166,6 +166,18 @@ def create(args, path, state):
     region = os.environ.get("AGR_REGION", "")
     if not region:
         raise RuntimeError("Load managed-harness-cookbook/.env before creating resources.")
+    for flag in args.flags:
+        if flag == "--":
+            break
+        key = flag.partition("=")[0]
+        # -n and -t take values, which can contain h (for example, -nharness).
+        short_help = key.startswith("-") and not key.startswith(("--", "-n", "-t")) and "h" in key
+        if short_help or key.startswith("-o") or key in (
+            "--dry-run", "--jq", "--output", "--region", "--cloud-endpoint", "--config",
+            "--secret-id", "--secret-key", "--token", "--generate-skeleton", "--help",
+        ):
+            raise RuntimeError("Use agr directly for dry-run, skeletons or help. The helper supplies region, endpoint and JSON output; "
+                               "configure the endpoint and credentials before creating resources.")
     if state:
         recorded_endpoint(state)
         recorded_fingerprint(state)
@@ -178,11 +190,6 @@ def create(args, path, state):
         raise RuntimeError(f"{field} is already recorded. Use get to continue, or cleanup before starting again.")
     if state.get("Pending"):
         raise RuntimeError("A create result is unknown. Inspect the recorded name before creating more resources.")
-    if any(flag.split("=", 1)[0] in ("--dry-run", "--jq", "-o", "--output", "--region", "--cloud-endpoint", "--config",
-                                   "--secret-id", "--secret-key", "--token", "--generate-skeleton", "--help", "-h")
-           or flag.startswith("-o") and not flag.startswith("--") for flag in args.flags):
-        raise RuntimeError("Use agr directly for dry-run, skeletons or help. The helper supplies region, endpoint and JSON output; "
-                           "configure the endpoint and credentials before creating resources.")
     endpoint, secret_id = current_settings(region)
     if state.get("CloudEndpoint", endpoint) != endpoint:
         raise RuntimeError("This scenario already has resources at another endpoint; clean it up before changing endpoints.")

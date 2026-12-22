@@ -6,14 +6,17 @@ Complete the shared [prerequisites](../README.md#prerequisites) and [configurati
 
 ## Who owns which settings
 
-| Setting | Where it is set | How to change it later |
+| Setting | Where to set it at `agr harness create` | How to change it after the first publish |
 | --- | --- | --- |
-| Engine, models, prompt, Skills, Plugins, MCP, session space | Harness draft | `harness update`, then create and publish a revision |
-| VPC network (`SubnetIds` / `SecurityGroupIds`), `--role-arn`, session affinity (`AffinityConfiguration`), log configuration (`LogConfiguration`) | Initialization configuration of `harness create` | Immutable after create; requires a new Harness |
-| Scaling (`ScalingConfiguration`: min/max instances and per-instance concurrency), idle lifecycle (`LifecycleConfiguration`: idle timeout and pause/stop), tags (`Tags`) | Initialization configuration of `harness create` | `agr deployment update` (`ModifyDeployment`) |
-| Description, tags, custom container configuration (`CustomConfiguration`: CPU/memory/storage/env/security context), updating existing image mounts (`StorageMounts`) | Initialization configuration of `harness create` | `agr tool update` (`UpdateSandboxTool`) |
+| Engine, models, prompt, Skills, Plugins, MCP, session space | Harness draft | Run `agr harness update`, then create and publish a revision |
+| Session affinity (`AffinityConfiguration`) | `Deployment` (`HarnessDeploymentConfiguration`) | Immutable after creation. Create a new Harness |
+| Scaling (`ScalingConfiguration`) and idle policy (`LifecycleConfiguration`) | `Deployment` (`HarnessDeploymentConfiguration`) | `agr deployment update` |
+| Deployment `Tags` | Unavailable in `HarnessDeploymentConfiguration` | Set or update directly with `agr deployment update` |
+| Runtime role (`RoleArn`, supplied via `--role-arn`), VPC network (`NetworkConfiguration` with `SubnetIds` and `SecurityGroupIds`), and logging (`LogConfiguration`) | `SandboxTool` (`HarnessSandboxToolConfiguration`) | Immutable after creation. Create a new Harness |
+| `CustomConfiguration` with `Resources` (CPU, memory, storage) and `Env`, and `StorageMounts` | `SandboxTool` (`HarnessSandboxToolConfiguration`) | Use `agr tool update` to adjust resources and environment variables or update existing image mounts |
+| Tool `Description`, `Tags`, and `CustomConfiguration.SecurityContext` | Unavailable in `HarnessSandboxToolConfiguration` | Set or update directly with `agr tool update` |
 
-The initialization configuration is used only when the first publish creates the Tool and the Deployment. Later publishes update only the harness-managed image, startup arguments, and managed environment variables; they do not overwrite direct Tool or Deployment tuning such as scaling, idle lifecycle, or tags that you applied after create.
+The first publish uses the initialization configuration to create the Tool and Deployment. Subsequent publishes update the harness-managed image, startup arguments, and managed environment variables. They preserve changes made directly to the Tool or Deployment, including scaling, idle policy, and tags.
 
 Defaults when the initialization configuration omits a value:
 

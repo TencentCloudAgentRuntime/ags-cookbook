@@ -6,14 +6,17 @@
 
 ## 哪些配置归谁管
 
-| 配置 | 在哪里设置 | 之后如何修改 |
+| 配置 | 执行 `agr harness create` 时的设置位置 | 首次发布后的修改方式 |
 | --- | --- | --- |
-| 引擎、模型、提示词、Skill、Plugin、MCP、Session Space | Harness 草稿 | `harness update` 后创建并发布修订 |
-| VPC 网络（`SubnetIds` / `SecurityGroupIds`）、`--role-arn`、会话亲和（`AffinityConfiguration`）、日志配置（`LogConfiguration`） | `harness create` 的初始化配置 | 创建后不可变，需新建 Harness |
-| 伸缩（`ScalingConfiguration`：最小/最大实例数与单实例并发）、空闲生命周期（`LifecycleConfiguration`：空闲超时与暂停/停止）、标签（`Tags`） | `harness create` 的初始化配置 | `agr deployment update`（`ModifyDeployment`） |
-| 描述、标签、自定义容器配置（`CustomConfiguration`：CPU/内存/存储/环境变量/安全上下文）、更新已有镜像挂载（`StorageMounts`） | `harness create` 的初始化配置 | `agr tool update`（`UpdateSandboxTool`） |
+| 引擎、模型、提示词、Skill、Plugin、MCP、Session Space | Harness 草稿 | 执行 `agr harness update` 后创建并发布修订 |
+| 会话亲和（`AffinityConfiguration`） | `Deployment`（`HarnessDeploymentConfiguration`） | 创建后不可修改，需新建 Harness |
+| 伸缩（`ScalingConfiguration`）和空闲策略（`LifecycleConfiguration`） | `Deployment`（`HarnessDeploymentConfiguration`） | `agr deployment update` |
+| Deployment 的 `Tags` | `HarnessDeploymentConfiguration` 不支持此字段 | 直接通过 `agr deployment update` 设置或更新 |
+| 运行时角色（`RoleArn`，通过 `--role-arn` 指定）、VPC 网络（`NetworkConfiguration` 中的 `SubnetIds` 和 `SecurityGroupIds`）和日志配置（`LogConfiguration`） | `SandboxTool`（`HarnessSandboxToolConfiguration`） | 创建后不可修改，需新建 Harness |
+| `CustomConfiguration` 中的 `Resources`（CPU、内存、存储）和 `Env`，以及 `StorageMounts` | `SandboxTool`（`HarnessSandboxToolConfiguration`） | 通过 `agr tool update` 调整资源规格和环境变量，或更新已有的镜像挂载 |
+| Tool 的 `Description`、`Tags` 和 `CustomConfiguration.SecurityContext` | `HarnessSandboxToolConfiguration` 不支持这些字段 | 直接通过 `agr tool update` 设置或更新 |
 
-初始化配置只在首次发布创建 Tool 和 Deployment 时使用。之后的发布只更新 Harness 管理的镜像、启动参数和受管环境变量，不会覆盖你在创建后通过 Tool 或 Deployment 命令直接调整的伸缩、空闲生命周期或标签等配置。
+首次发布时，平台使用初始化配置创建 Tool 和 Deployment。后续发布会更新 Harness 管理的镜像、启动参数和受管环境变量，并保留直接在 Tool 或 Deployment 上调整的伸缩、空闲策略和标签等配置。
 
 省略初始化配置时使用以下默认值：
 

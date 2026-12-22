@@ -17,7 +17,8 @@ class EndpointCleanupTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
         (self.root / "scripts").mkdir()
-        shutil.copyfile(ROOT / "scripts/resources.py", self.root / "scripts/resources.py")
+        for script in ("resources.py", "check_prereqs.py"):
+            shutil.copyfile(ROOT / "scripts" / script, self.root / "scripts" / script)
         shutil.copyfile(ROOT / "Makefile", self.root / "Makefile")
         self.bin = self.root / "bin"
         self.bin.mkdir()
@@ -41,8 +42,10 @@ auth_file = root / "config.toml"
 secret_id = os.environ.get("TENCENTCLOUD_SECRET_ID")
 source = "TENCENTCLOUD_SECRET_ID" if secret_id else ""
 if not secret_id and auth_file.is_file():
-    import tomllib
-    secret_id = tomllib.loads(auth_file.read_text())["auth"]["secret_id"]
+    import configparser
+    config = configparser.ConfigParser()
+    config.read(auth_file)
+    secret_id = json.loads(config["auth"]["secret_id"])
     source = "config auth.secret_id"
 endpoint = os.environ.get("AGR_CLOUD_ENDPOINT") or ((root / "cli-endpoint").read_text() if (root / "cli-endpoint").exists() else "default.example.test")
 if "--cloud-endpoint" in args:

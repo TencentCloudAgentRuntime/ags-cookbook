@@ -119,7 +119,7 @@ class ResourceTests(unittest.TestCase):
                 self.assertFalse(self.path.exists())
 
     def test_non_creating_modes_are_rejected_before_pending(self):
-        for flag in ("--generate-skeleton", "--generate-skeleton=input", "--help", "-h"):
+        for flag in ("--generate-skeleton", "--generate-skeleton=input", "--help", "-h", "-hh", "-yh"):
             with self.subTest(flag=flag), patch.object(resources, "execute") as execute:
                 args = argparse.Namespace(resource="model-provider", flags=[flag])
                 state = {}

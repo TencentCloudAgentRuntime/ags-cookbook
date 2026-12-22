@@ -374,7 +374,7 @@ On a machine with a browser:
 agr harness web "$HARNESS_ID" --region "$AGR_REGION" -o text
 ```
 
-The command acquires a short-lived Deployment token and waits for HTTP 200 on the HTTPS Webview root on service port **3080**. ACP still uses port **8080** and `/acp`. Preparation and readiness share a 90-second deadline. Use `--timeout 2m` to adjust it or Ctrl+C to cancel. The command retries startup HTTP 404, 502, and 503, but it does **not** automatically retry HTTP `429` during the initial open. If you see `ACP_HTTP_ERROR` with `deployment_capacity_exhausted` while an instance is still cold-starting, wait a few seconds and run the command again or refresh the browser. Authentication errors fail immediately.
+The command acquires a short-lived Deployment token and waits for HTTP 200 on the HTTPS Webview root on service port **3080**. ACP still uses port **8080** and `/acp`. Preparation and readiness share a 90-second deadline. Use `--timeout 2m` to adjust it or Ctrl+C to cancel. A readiness timeout returns `WEB_READY_TIMEOUT`. During startup, the command retries HTTP 404, 502, and 503. Authentication errors fail immediately. For HTTP 429, the command returns `WEB_READY_FAILED` with `Failure.Details.HTTPStatus=429` and exits before opening the browser. It does not retry automatically. Wait a few seconds and run `agr harness web` again.
 
 The readiness probe may start an instance. The CLI carries the gateway's confirmed affinity into the browser URL and requests a browser launch on the machine running the CLI, then exits. `Browser launch requested: true` confirms that request. Page rendering happens in the browser. The console needs no local proxy or persistent CLI process.
 
@@ -442,8 +442,9 @@ rm -f acp.env
 | `HARNESS_WEB_UNSUPPORTED_ENGINE` | The published revision is not DSH. A DSH draft alone is insufficient; create and publish a DSH revision and replace old instances, or start with the DSH harness in step 1 |
 | `HARNESS_NOT_PUBLISHED` or `HARNESS_NOT_DEPLOYED` | Check `harness status` and finish publishing a DSH revision before opening the console |
 | `DEPLOYMENT_NOT_ACTIVE` | Check `deployment get` and wait for the Deployment to become `ACTIVE` |
-| `WEB_READY_TIMEOUT` | The Web console did not become ready before the deadline. Check Deployment and instance health or raise `--timeout` |
-| `WEB_READY_FAILED` | The readiness probe failed. Check the reported HTTP status or network access. For HTTP 401 or 403, check Deployment access permissions and request a fresh token |
-| `ACP_HTTP_ERROR` with HTTP `429` / `deployment_capacity_exhausted` on the first `web` open or `endpoint --check` | Deployment capacity is briefly exhausted while the first instance starts. `agr harness web` does not auto-retry `429` on the initial open; wait a few seconds and retry the command or refresh the page |
-| `WAIT_TIMEOUT` while publishing or opening the console | Read `agr harness revision get`; if the revision is still `PUBLISHING`, wait with `agr harness revision publish "$HARNESS_ID" <revision> --region "$AGR_REGION" --wait`. If it is `PUBLISH_FAILED`, read `Status reason`, fix the issue, and retry publishing the same revision |
+| `WEB_READY_TIMEOUT` during `agr harness web` | The Web console did not become ready before the deadline. Check Deployment and instance health or increase `--timeout` |
+| `WEB_READY_FAILED` with `Failure.Details.HTTPStatus=429` during `agr harness web` | The command exits before opening the browser and does not retry HTTP 429. Wait a few seconds and run `agr harness web` again |
+| Other `WEB_READY_FAILED` errors | Check the reported HTTP status or network access. For HTTP 401 or 403, check Deployment access permissions and request a fresh token |
+| `ACP_HTTP_ERROR` with HTTP 429 and `deployment_capacity_exhausted` during `endpoint --check`, `prompt`, or `acp` | Deployment capacity may be temporarily exhausted during startup. Wait a few seconds and retry the ACP request |
+| `WAIT_TIMEOUT` during `harness create --wait` or `revision publish --wait` | Check `agr harness revision get`. For `PUBLISHING`, continue waiting with `agr harness revision publish "$HARNESS_ID" <revision> --region "$AGR_REGION" --wait`. For `PUBLISH_FAILED`, read `Status reason`, correct the issue, and publish the same revision again |
 | `BROWSER_OPEN_FAILED` | The CLI could not start a browser on that machine. Use `--no-open --show-token` and copy `AccessURL` to your browser |
