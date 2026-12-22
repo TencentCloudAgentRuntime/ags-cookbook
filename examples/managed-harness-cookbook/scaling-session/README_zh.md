@@ -12,8 +12,8 @@
 | 会话亲和（`AffinityConfiguration`） | `Deployment`（`HarnessDeploymentConfiguration`） | 创建后不可修改，需新建 Harness |
 | 伸缩（`ScalingConfiguration`）和空闲策略（`LifecycleConfiguration`） | `Deployment`（`HarnessDeploymentConfiguration`） | `agr deployment update` |
 | Deployment 的 `Tags` | `HarnessDeploymentConfiguration` 不支持此字段 | 直接通过 `agr deployment update` 设置或更新 |
-| 运行时角色（`RoleArn`，通过 `--role-arn` 指定）、VPC 网络（`NetworkConfiguration` 中的 `SubnetIds` 和 `SecurityGroupIds`）和日志配置（`LogConfiguration`） | `SandboxTool`（`HarnessSandboxToolConfiguration`） | 创建后不可修改，需新建 Harness |
-| `CustomConfiguration` 中的 `Resources`（CPU、内存、存储）和 `Env`，以及 `StorageMounts` | `SandboxTool`（`HarnessSandboxToolConfiguration`） | 通过 `agr tool update` 调整资源规格和环境变量，或更新已有的镜像挂载 |
+| 运行时角色（`RoleArn`，通过 `--role-arn` 指定）和 VPC 网络（`NetworkConfiguration` 中的 `SubnetIds` 和 `SecurityGroupIds`） | `SandboxTool`（`HarnessSandboxToolConfiguration`） | 创建后不可修改，需新建 Harness |
+| `CustomConfiguration` 中的 `Resources`（CPU、内存、存储）和 `Env`、`StorageMounts` 以及日志配置（`LogConfiguration`） | `SandboxTool`（`HarnessSandboxToolConfiguration`） | 通过 `agr tool update` 调整资源规格、环境变量、日志配置或更新已有的镜像挂载 |
 | Tool 的 `Description`、`Tags` 和 `CustomConfiguration.SecurityContext` | `HarnessSandboxToolConfiguration` 不支持这些字段 | 直接通过 `agr tool update` 设置或更新 |
 
 首次发布时，平台使用初始化配置创建 Tool 和 Deployment。后续发布会更新 Harness 管理的镜像、启动参数和受管环境变量，并保留直接在 Tool 或 Deployment 上调整的伸缩、空闲策略和标签等配置。

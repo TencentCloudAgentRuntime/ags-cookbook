@@ -12,8 +12,8 @@ Complete the shared [prerequisites](../README.md#prerequisites) and [configurati
 | Session affinity (`AffinityConfiguration`) | `Deployment` (`HarnessDeploymentConfiguration`) | Immutable after creation. Create a new Harness |
 | Scaling (`ScalingConfiguration`) and idle policy (`LifecycleConfiguration`) | `Deployment` (`HarnessDeploymentConfiguration`) | `agr deployment update` |
 | Deployment `Tags` | Unavailable in `HarnessDeploymentConfiguration` | Set or update directly with `agr deployment update` |
-| Runtime role (`RoleArn`, supplied via `--role-arn`), VPC network (`NetworkConfiguration` with `SubnetIds` and `SecurityGroupIds`), and logging (`LogConfiguration`) | `SandboxTool` (`HarnessSandboxToolConfiguration`) | Immutable after creation. Create a new Harness |
-| `CustomConfiguration` with `Resources` (CPU, memory, storage) and `Env`, and `StorageMounts` | `SandboxTool` (`HarnessSandboxToolConfiguration`) | Use `agr tool update` to adjust resources and environment variables or update existing image mounts |
+| Runtime role (`RoleArn`, supplied via `--role-arn`) and VPC network (`NetworkConfiguration` with `SubnetIds` and `SecurityGroupIds`) | `SandboxTool` (`HarnessSandboxToolConfiguration`) | Immutable after creation. Create a new Harness |
+| `CustomConfiguration` with `Resources` (CPU, memory, storage) and `Env`, `StorageMounts`, and logging (`LogConfiguration`) | `SandboxTool` (`HarnessSandboxToolConfiguration`) | Use `agr tool update` to adjust resources, environment variables, logging, or existing image mounts |
 | Tool `Description`, `Tags`, and `CustomConfiguration.SecurityContext` | Unavailable in `HarnessSandboxToolConfiguration` | Set or update directly with `agr tool update` |
 
 The first publish uses the initialization configuration to create the Tool and Deployment. Subsequent publishes update the harness-managed image, startup arguments, and managed environment variables. They preserve changes made directly to the Tool or Deployment, including scaling, idle policy, and tags.
