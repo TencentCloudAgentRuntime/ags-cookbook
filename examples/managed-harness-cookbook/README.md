@@ -65,7 +65,7 @@ Configure the runtime role using the [custom sandbox role and permission guide](
 | Platform role assumption, TokenHub or Registry reads, or session access | Inspect the trust policy and attached policies of `--role-arn`. |
 | Underlying Tool or Deployment access during a later publish or delete | Verify that the original harness creator still has permission to manage those resources. |
 
-Every example runs in `ap-chongqing` and passes the region explicitly. Sample output masks account numbers, resource IDs, timestamps, and request IDs.
+Every example runs in `ap-shanghai` and passes the region explicitly. Sample output masks account numbers, resource IDs, timestamps, and request IDs.
 
 Each example creates its own resources. Creation commands use `scripts/resources.py` to call `agr`, capture the returned IDs and save them with the region, control-plane endpoint and a fingerprint of the credential ID in `.state/<scenario>.json`. Other steps use `agr` directly. Run the cleanup section when finished.
 

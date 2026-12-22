@@ -24,7 +24,7 @@ class PreflightTests(unittest.TestCase):
         (self.bin / "dirname").symlink_to(shutil.which("dirname"))
         self.command("curl")
         self.env = {**os.environ, "PATH": str(self.bin), "PREFLIGHT_SKIP_CLOUD_CHECKS": "1", "PREFLIGHT_CALLS": str(self.calls),
-                    "AGR_UNSTABLE_PREVIEW": "1", "AGR_REGION": "ap-chongqing", "AGR_ROLE_ARN": "qcs::cam::uin/123:roleName/demo",
+                    "AGR_UNSTABLE_PREVIEW": "1", "AGR_REGION": "ap-shanghai", "AGR_ROLE_ARN": "qcs::cam::uin/123:roleName/demo",
                     "HARNESS_SUBNET_ID": "subnet-demo", "HARNESS_SECURITY_GROUP_ID": "sg-demo",
                     "TOKENHUB_API_KEY_ID": "ak-demo", "HARNESS_NAME_SUFFIX": "demo"}
 
@@ -40,7 +40,7 @@ class PreflightTests(unittest.TestCase):
         result = self.run_preflight()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("optional acpx", result.stderr)
-        self.assertIn("doctor --region ap-chongqing -o text", self.calls.read_text())
+        self.assertIn("doctor --region ap-shanghai -o text", self.calls.read_text())
 
     def test_old_node_warns_without_blocking_other_connections(self):
         self.command("node", "exit 1")
@@ -118,13 +118,13 @@ exit {status}""")
         result = self.run_preflight("brain-hands")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, "")
-        self.assertIn("Preflight passed: brain-hands (ap-chongqing).", result.stdout)
+        self.assertIn("Preflight passed: brain-hands (ap-shanghai).", result.stdout)
         calls = self.calls.read_text()
         self.assertLess(calls.index("doctor --region"), calls.index("harness list"))
         self.assertIn("apikey list --region ap-guangzhou", calls)
         for schema in ("session.space.create", "credential.provider.create", "credential.secret.set", "apikey.create"):
             self.assertIn(f"schema {schema} -o json", calls)
-        self.assertIn("doctor --region ap-chongqing -o text", calls)
+        self.assertIn("doctor --region ap-shanghai -o text", calls)
 
     def test_brain_hands_still_rejects_a_placeholder_suffix(self):
         self.env["HARNESS_NAME_SUFFIX"] = "your-name"

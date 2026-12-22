@@ -65,7 +65,7 @@
 | 平台无法代入角色、读取 TokenHub 或 Registry、访问会话 | 检查 `--role-arn` 的信任策略和角色绑定的策略。 |
 | 后续发布或删除时，底层 Tool 或 Deployment 操作被拒绝 | 检查最初创建该 Harness 的身份是否仍有权管理底层资源。 |
 
-所有示例都在 `ap-chongqing` 运行，每条命令显式指定 region。示例输出中的账号、资源 ID、时间和请求 ID 均已脱敏。
+所有示例都在 `ap-shanghai` 运行，每条命令显式指定 region。示例输出中的账号、资源 ID、时间和请求 ID 均已脱敏。
 
 每个示例都会创建独立资源。创建命令通过 `scripts/resources.py` 调用 `agr`，提取返回的 ID，与地域、控制面 endpoint 和凭据 ID 的指纹一起保存到 `.state/<scenario>.json`；其余步骤直接使用 `agr`。完成后执行清理章节。
 

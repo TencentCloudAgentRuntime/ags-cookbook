@@ -314,7 +314,7 @@ class MainWiringTests(PreflightTest):
         super().setUp()
         os.environ.update({
             "AGR_ROLE_ARN": "qcs::cam::uin/1:roleName/test",
-            "AGR_REGION": "ap-chongqing",
+            "AGR_REGION": "ap-shanghai",
             "HARNESS_SUBNET_ID": "subnet-1",
             "HARNESS_SECURITY_GROUP_ID": "sg-1",
             "TENCENTCLOUD_SECRET_ID": "id",
@@ -364,7 +364,7 @@ class MainWiringTests(PreflightTest):
             with self.subTest(env=env, endpoint=endpoint), patch.dict(os.environ, env), \
                     patch.object(checks, "agr", return_value=config) as agr, patch.object(checks, "cloud_call") as call:
                 checks.main("simple")
-                agr.assert_any_call("harness list --limit 1", "ap-chongqing")
+                agr.assert_any_call("harness list --limit 1", "ap-shanghai")
                 call.assert_not_called()
                 self.assertIn("Skipping direct CAM and VPC checks", self.err.getvalue())
 
@@ -398,7 +398,7 @@ class MainWiringTests(PreflightTest):
         with patch.object(checks, "agr", return_value=DEFAULT_CONFIG), patch.object(checks, "cloud_call", side_effect=cloud_call):
             checks.main("simple")
         self.assertTrue(any(s == "cam" and r == "" for s, r in regions))
-        self.assertTrue(any(s == "vpc" and r == "ap-chongqing" for s, r in regions))
+        self.assertTrue(any(s == "vpc" and r == "ap-shanghai" for s, r in regions))
 
     def test_preflight_allow_full_havip_strict_one(self):
         def full_quota_calls():

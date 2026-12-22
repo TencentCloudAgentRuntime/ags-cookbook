@@ -10,7 +10,7 @@ Expect **about 10 minutes** end-to-end — the Hands sandbox comes with `python3
 
 ```mermaid
 flowchart LR
-    U["You"] --> B["Brain: pi@1.3.0 + TokenHub hy4 in ap-chongqing"]
+    U["You"] --> B["Brain: pi@1.3.0 + TokenHub hy4 in ap-shanghai"]
     B -->|"mcp__github__ with managed GitHub PAT"| G["GitHub repos, issues, branches, PRs"]
     B -->|"mcp__ags_code__ with managed AGS API Key"| H["Hands: ags-code sandbox in ap-guangzhou"]
     H -->|"git clone over HTTPS, edit, build, test; no GitHub credential"| G
@@ -18,7 +18,7 @@ flowchart LR
 
 | Role | Where it runs | Credentials held | Allowed actions | Forbidden actions |
 | --- | --- | --- | --- | --- |
-| **Brain** | Managed Harness (`ap-chongqing`) | Managed GitHub PAT + AGS API Key (injected per MCP call) | Plan changes, read files/issues, create branches, push verified files, open Draft PRs via `github` MCP | Local repo cloning, file editing, building, or testing on the Brain instance |
+| **Brain** | Managed Harness (`ap-shanghai`) | Managed GitHub PAT + AGS API Key (injected per MCP call) | Plan changes, read files/issues, create branches, push verified files, open Draft PRs via `github` MCP | Local repo cloning, file editing, building, or testing on the Brain instance |
 | **Hands** | `code-interpreter-v1` sandbox (`ap-guangzhou`) via `ags-code` MCP | **None** (zero GitHub credentials) | `git clone` over HTTPS, edit files, run preinstalled `python3 -m unittest`, return outputs | Reading or receiving any GitHub token; pushing directly to GitHub |
 
 **Platform-enforced isolation:** the Hands sandbox never receives your GitHub PAT. The platform injects it only on Brain outbound calls to the `github` MCP server. **Prompt-level workflow separation:** the harness system prompt ([system-prompt.md](./system-prompt.md)), uploaded via `--system-prompt @system-prompt.md`, requires Brain to delegate clone, edit, and test work to `ags-code` Hands — steps 6 and 7 audit tool calls to confirm Brain-local built-ins never touch the repository.
@@ -28,11 +28,13 @@ Things to know before you run prompts:
 - All sessions share one Harness-scoped identity and the fixed `brain-hands` MCP credentials (`brain-hands/github` and `brain-hands/ags-code`); there is no per end-user isolation. Track each `SessionId` in your application and authorize access yourself.
 - Only one writer should send turns for a given `SessionId` at a time. Serialize requests per `SessionId` in your caller; the platform does not provide a server-side single-writer lock on sessions.
 
-The two regions are intentional: the Brain harness lives in `ap-chongqing` alongside your model provider and VPC, while Hands runs in `ap-guangzhou`, where the official `AGS 代码执行` MCP endpoint is hosted.
+The two regions are intentional: the Brain harness lives in `ap-shanghai` alongside your model provider and VPC, while Hands runs in `ap-guangzhou`, where the official `AGS 代码执行` MCP endpoint is hosted.
 
 ## Additional prerequisites
 
 This scenario uses TokenHub, Tool Market and Session Space together. Review the [shared CAM permissions reference](../README.md#cam-permissions-reference). Before resource creation, `preflight.sh` checks permissions and the VPC HAVIP quota.
+
+- **`agr` `v1.0.0` or newer with `AGR_UNSTABLE_PREVIEW=1` enabled** (one binary per platform starting in `v1.0.0`; run `export AGR_UNSTABLE_PREVIEW=1` or load `../.env` with `set -a; source ../.env; set +a` — see the shared [Prerequisites](../README.md#prerequisites) for installation).
 
 Besides the shared `.env`, this scenario needs the following credentials:
 
@@ -66,7 +68,7 @@ export SESSION_SPACE_NAME="harness-bh-$HARNESS_NAME_SUFFIX" &&
 export GITHUB_OWNER='replace-with-your-github-user'
 ```
 
-Preflight checks the shared values, that `AGR_UNSTABLE_PREVIEW=1` is set and `agr` `v1.0.0` or newer exposes the managed harness commands, and runs `agr doctor`. It creates no cloud resources and ends with `Preflight passed: brain-hands (ap-chongqing).`
+Preflight checks the shared values, that `AGR_UNSTABLE_PREVIEW=1` is set and `agr` `v1.0.0` or newer exposes the managed harness commands, and runs `agr doctor`. It creates no cloud resources and ends with `Preflight passed: brain-hands (ap-shanghai).`
 
 If you do not already have a saved raw AGS API Key value for `ap-guangzhou`, create a dedicated key for this tutorial now (using `HARNESS_NAME_SUFFIX` from `.env`) **before** creating the Session Space, so a `LimitExceeded.APIKeyQuota` error does not leave a recorded `SpaceId` in `.state/brain-hands.json`:
 
@@ -362,7 +364,7 @@ Resources:  tool=sdt-******** deployment=dpl-********
 ```
 
 ```text
-ACP URL:      https://8080-dpl-********.ap-chongqing.agents.tencentags.com/acp
+ACP URL:      https://8080-dpl-********.ap-shanghai.agents.tencentags.com/acp
 Transport:    ACP Streamable HTTP
 Auth header:  X-Access-Token   (add --show-token to issue one)
 Affinity:     X-Tencent-Agr-Affinity-Id   (echo the value returned in responses)

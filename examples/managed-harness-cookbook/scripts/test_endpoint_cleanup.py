@@ -30,7 +30,7 @@ class EndpointCleanupTests(unittest.TestCase):
         self.state = self.root / ".state/simple.json"
         self.make = shutil.which("make")
         self.assertIsNotNone(self.make, "make is required to test the cleanup target")
-        self.env = {**os.environ, "PATH": str(self.bin), "AGR_REGION": "ap-chongqing",
+        self.env = {**os.environ, "PATH": str(self.bin), "AGR_REGION": "ap-shanghai",
                     "FAKE_ROOT": str(self.root), "TENCENTCLOUD_SECRET_ID": "fixture-original-id"}
         self.env.pop("AGR_CLOUD_ENDPOINT", None)
         self.env.pop("AGR_AUTH.SECRET_ID", None)

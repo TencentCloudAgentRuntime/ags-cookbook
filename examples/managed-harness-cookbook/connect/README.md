@@ -147,7 +147,7 @@ Once that directory requirement is met, add a custom ACP agent to Zed's `setting
     "managed-harness": {
       "type": "custom",
       "command": "agr",
-      "args": ["harness", "acp", "hns-replace-me", "--region", "ap-chongqing", "-o", "text"],
+      "args": ["harness", "acp", "hns-replace-me", "--region", "ap-shanghai", "-o", "text"],
       "env": {
         "AGR_UNSTABLE_PREVIEW": "1"
       }
@@ -172,7 +172,7 @@ Expected output:
 
 ```text
 ACP endpoint: http://127.0.0.1:18080/acp
-Forwarding to https://8080-dpl-********.ap-chongqing.agents.tencentags.com/acp (Deployment dpl-********). Local testing only.
+Forwarding to https://8080-dpl-********.ap-shanghai.agents.tencentags.com/acp (Deployment dpl-********). Local testing only.
 Press Ctrl+C to stop.
 Affinity ID: <masked-affinity-id>
 ```
@@ -186,7 +186,7 @@ agr harness proxy "$HARNESS_ID" --region "$AGR_REGION" --port 0 -o ndjson
 ```
 
 ```text
-{"SchemaVersion":"agr.events.v1","Type":"ready","Data":{"AcpURL":"http://127.0.0.1:54321/acp","RemoteAcpURL":"https://8080-dpl-********.ap-chongqing.agents.tencentags.com/acp","HarnessId":"hns-********","DeploymentId":"dpl-********","AffinityHeader":"X-Tencent-Agr-Affinity-Id"}}
+{"SchemaVersion":"agr.events.v1","Type":"ready","Data":{"AcpURL":"http://127.0.0.1:54321/acp","RemoteAcpURL":"https://8080-dpl-********.ap-shanghai.agents.tencentags.com/acp","HarnessId":"hns-********","DeploymentId":"dpl-********","AffinityHeader":"X-Tencent-Agr-Affinity-Id"}}
 ```
 
 The proxy is for local debugging only and listens on `127.0.0.1` by default. Single-envelope `-o json` is rejected with `UNSUPPORTED_OUTPUT`, so pass `-o text` or `-o ndjson` explicitly if your configured default output is JSON. Press `Ctrl+C` to stop it.
@@ -201,7 +201,7 @@ agr harness endpoint "$HARNESS_ID" --region "$AGR_REGION" --show-token -o json \
 ```
 
 ```json
-{"AcpURL":"https://8080-dpl-********.ap-chongqing.agents.tencentags.com/acp","AffinityHeader":"X-Tencent-Agr-Affinity-Id","DeploymentId":"dpl-********","ExpiresAt":"<masked-expiration>","Headers":{"X-Access-Token":"<masked-deployment-token>"}}
+{"AcpURL":"https://8080-dpl-********.ap-shanghai.agents.tencentags.com/acp","AffinityHeader":"X-Tencent-Agr-Affinity-Id","DeploymentId":"dpl-********","ExpiresAt":"<masked-expiration>","Headers":{"X-Access-Token":"<masked-deployment-token>"}}
 ```
 
 The CLI does not refresh tokens for external programs. A long-running service should call `AcquireDeploymentToken` itself before `ExpiresAt`. Read the Deployment ID saved during creation:
@@ -239,7 +239,7 @@ The following steps use three terminals. Copy the URL and token from the previou
     exit 1
   fi
   touch acp.env && chmod 600 acp.env && cat > acp.env <<'EOF'
-export ACP_URL='https://8080-dpl-replace-me.ap-chongqing.agents.tencentags.com/acp'
+export ACP_URL='https://8080-dpl-replace-me.ap-shanghai.agents.tencentags.com/acp'
 export ACP_TOKEN='replace-with-token'
 EOF
 ) && source acp.env
@@ -397,7 +397,7 @@ agr harness web "$HARNESS_ID" --region "$AGR_REGION" --no-open -o json
     "HarnessId": "hns-********",
     "DeploymentId": "dpl-********",
     "Revision": 1,
-    "WebURL": "https://3080-dpl-********-webview.ap-chongqing.agents.tencentags.com/",
+    "WebURL": "https://3080-dpl-********-webview.ap-shanghai.agents.tencentags.com/",
     "Opened": false
   }
 }

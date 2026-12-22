@@ -147,7 +147,7 @@ Zed 等编辑器通常把本地项目路径作为 `cwd`。下面的配置要求�
     "managed-harness": {
       "type": "custom",
       "command": "agr",
-      "args": ["harness", "acp", "hns-replace-me", "--region", "ap-chongqing", "-o", "text"],
+      "args": ["harness", "acp", "hns-replace-me", "--region", "ap-shanghai", "-o", "text"],
       "env": {
         "AGR_UNSTABLE_PREVIEW": "1"
       }
@@ -172,7 +172,7 @@ agr harness proxy "$HARNESS_ID" --region "$AGR_REGION" --port 18080 -o text
 
 ```text
 ACP endpoint: http://127.0.0.1:18080/acp
-Forwarding to https://8080-dpl-********.ap-chongqing.agents.tencentags.com/acp (Deployment dpl-********). Local testing only.
+Forwarding to https://8080-dpl-********.ap-shanghai.agents.tencentags.com/acp (Deployment dpl-********). Local testing only.
 Press Ctrl+C to stop.
 Affinity ID: <masked-affinity-id>
 ```
@@ -186,7 +186,7 @@ agr harness proxy "$HARNESS_ID" --region "$AGR_REGION" --port 0 -o ndjson
 ```
 
 ```text
-{"SchemaVersion":"agr.events.v1","Type":"ready","Data":{"AcpURL":"http://127.0.0.1:54321/acp","RemoteAcpURL":"https://8080-dpl-********.ap-chongqing.agents.tencentags.com/acp","HarnessId":"hns-********","DeploymentId":"dpl-********","AffinityHeader":"X-Tencent-Agr-Affinity-Id"}}
+{"SchemaVersion":"agr.events.v1","Type":"ready","Data":{"AcpURL":"http://127.0.0.1:54321/acp","RemoteAcpURL":"https://8080-dpl-********.ap-shanghai.agents.tencentags.com/acp","HarnessId":"hns-********","DeploymentId":"dpl-********","AffinityHeader":"X-Tencent-Agr-Affinity-Id"}}
 ```
 
 代理仅用于本地调试，默认只监听 `127.0.0.1`。`harness proxy` 不支持单条信封的 `-o json`（会返回 `UNSUPPORTED_OUTPUT`），默认输出配置为 JSON 时请显式传入 `-o text` 或 `-o ndjson`。验证后按 `Ctrl+C` 停止。
@@ -201,7 +201,7 @@ agr harness endpoint "$HARNESS_ID" --region "$AGR_REGION" --show-token -o json \
 ```
 
 ```json
-{"AcpURL":"https://8080-dpl-********.ap-chongqing.agents.tencentags.com/acp","AffinityHeader":"X-Tencent-Agr-Affinity-Id","DeploymentId":"dpl-********","ExpiresAt":"<masked-expiration>","Headers":{"X-Access-Token":"<masked-deployment-token>"}}
+{"AcpURL":"https://8080-dpl-********.ap-shanghai.agents.tencentags.com/acp","AffinityHeader":"X-Tencent-Agr-Affinity-Id","DeploymentId":"dpl-********","ExpiresAt":"<masked-expiration>","Headers":{"X-Access-Token":"<masked-deployment-token>"}}
 ```
 
 CLI 不会为外部程序刷新 Token。长期运行的服务应在 `ExpiresAt` 之前自己调用 `AcquireDeploymentToken` 重新获取。读取创建时保存的 Deployment ID：
@@ -239,7 +239,7 @@ agr api call AcquireDeploymentToken \
     exit 1
   fi
   touch acp.env && chmod 600 acp.env && cat > acp.env <<'EOF'
-export ACP_URL='https://8080-dpl-replace-me.ap-chongqing.agents.tencentags.com/acp'
+export ACP_URL='https://8080-dpl-replace-me.ap-shanghai.agents.tencentags.com/acp'
 export ACP_TOKEN='replace-with-token'
 EOF
 ) && source acp.env
@@ -397,7 +397,7 @@ agr harness web "$HARNESS_ID" --region "$AGR_REGION" --no-open -o json
     "HarnessId": "hns-********",
     "DeploymentId": "dpl-********",
     "Revision": 1,
-    "WebURL": "https://3080-dpl-********-webview.ap-chongqing.agents.tencentags.com/",
+    "WebURL": "https://3080-dpl-********-webview.ap-shanghai.agents.tencentags.com/",
     "Opened": false
   }
 }

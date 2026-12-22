@@ -194,7 +194,7 @@ agr harness endpoint "$HARNESS_ID" --region "$AGR_REGION" --check
 Expected output format:
 
 ```text
-ACP URL:      https://8080-dpl-********.ap-chongqing.agents.tencentags.com/acp
+ACP URL:      https://8080-dpl-********.ap-shanghai.agents.tencentags.com/acp
 Transport:    ACP Streamable HTTP
 Auth header:  X-Access-Token   (add --show-token to issue one)
 Affinity:     X-Tencent-Agr-Affinity-Id   (echo the value returned in responses)

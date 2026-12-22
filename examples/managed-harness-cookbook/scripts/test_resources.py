@@ -52,7 +52,7 @@ class ResourceTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
         self.path = self.root / "simple.json"
-        self.env = patch.dict(os.environ, AGR_REGION="ap-chongqing")
+        self.env = patch.dict(os.environ, AGR_REGION="ap-shanghai")
         self.env.start()
         self.addCleanup(self.env.stop)
         self.secret_id = "fixture-test-id"
@@ -61,7 +61,7 @@ class ResourceTests(unittest.TestCase):
         self.addCleanup(self.settings.stop)
 
     def bound_state(self, **values):
-        return {"Region": "ap-chongqing", "CloudEndpoint": "fixture.example.test",
+        return {"Region": "ap-shanghai", "CloudEndpoint": "fixture.example.test",
                 "CredentialFingerprint": resources.credential_fingerprint(self.secret_id), **values}
 
     def create(self, kind, state):
@@ -100,7 +100,7 @@ class ResourceTests(unittest.TestCase):
         self.assertEqual(state, original)
 
     def test_create_keeps_ids_from_legacy_state_even_if_marked_cleaned(self):
-        state = {"Region": "ap-chongqing", "ModelProviderId": "mp-owned", "Cleaned": True}
+        state = {"Region": "ap-shanghai", "ModelProviderId": "mp-owned", "Cleaned": True}
         original = dict(state)
         with patch.object(resources, "execute") as execute, self.assertRaisesRegex(RuntimeError, "CloudEndpoint"):
             self.create("model-provider", state)
@@ -189,19 +189,19 @@ class ResourceTests(unittest.TestCase):
         reply = {"Status": "failed", "Failure": {"Code": "AuthFailure.UnauthorizedOperation", "Kind": "auth"}}
         with patch.object(resources, "execute", return_value=(1, reply)) as execute:
             with self.assertRaises(RuntimeError):
-                resources.remove("ap-chongqing", ["tool", "delete", "sdt-owned"], ["tool", "get", "sdt-owned"])
+                resources.remove("ap-shanghai", ["tool", "delete", "sdt-owned"], ["tool", "get", "sdt-owned"])
         self.assertEqual(execute.call_count, 1)
 
     def test_new_not_found_code_skips_deletion(self):
         reply = {"Status": "failed", "Failure": {"Code": "NEW_RESOURCE_MISSING", "Kind": "not_found"}}
         with patch.object(resources, "execute", return_value=(1, reply)) as execute:
-            resources.remove("ap-chongqing", ["tool", "delete", "sdt-owned"], ["tool", "get", "sdt-owned"])
+            resources.remove("ap-shanghai", ["tool", "delete", "sdt-owned"], ["tool", "get", "sdt-owned"])
         self.assertEqual(execute.call_count, 1)
 
     def test_cleanup_without_yes_fails_before_api_calls(self):
         args = argparse.Namespace(scenario="simple", yes=False, dry_run=False)
         with patch.object(resources, "execute") as execute, self.assertRaises(RuntimeError):
-            resources.cleanup(args, self.path, {"Region": "ap-chongqing", "CloudEndpoint": "fixture.example.test", "HarnessId": "hns-owned"})
+            resources.cleanup(args, self.path, {"Region": "ap-shanghai", "CloudEndpoint": "fixture.example.test", "HarnessId": "hns-owned"})
         execute.assert_not_called()
 
     def test_dry_run_only_reads_the_recorded_harness(self):
@@ -209,7 +209,7 @@ class ResourceTests(unittest.TestCase):
         reply = {"Status": "succeeded", "Data": {"Harness": {"ResourceInfo": {"ToolId": "sdt-owned"}}}}
         with patch.object(resources, "execute", return_value=(0, reply)) as execute, redirect_stdout(io.StringIO()):
             resources.cleanup(args, self.path, self.bound_state(HarnessId="hns-owned"))
-        self.assertEqual(execute.call_args.args, ("ap-chongqing", ["harness", "get", "hns-owned"]))
+        self.assertEqual(execute.call_args.args, ("ap-shanghai", ["harness", "get", "hns-owned"]))
         self.assertEqual(execute.call_count, 1)
 
     def test_missing_tool_skips_instance_listing_and_delete(self):
@@ -218,7 +218,7 @@ class ResourceTests(unittest.TestCase):
         gone = (1, {"Status": "failed", "Failure": {"Kind": "not_found"}})
         with patch.object(resources, "execute", return_value=gone) as execute, redirect_stdout(io.StringIO()):
             resources.cleanup(args, self.path, state)
-        execute.assert_called_once_with("ap-chongqing", ["tool", "get", "sdt-owned"])
+        execute.assert_called_once_with("ap-shanghai", ["tool", "get", "sdt-owned"])
         self.assertTrue(state["Cleaned"])
 
     def test_partial_delete_reports_cloud_warnings(self):
@@ -257,7 +257,7 @@ class ResourceTests(unittest.TestCase):
             resources.cleanup(args, self.path, state)
         self.assertTrue(state["Cleaned"])
         self.assertEqual(execute.call_args_list[2].args, (
-            "ap-chongqing", ["instance", "delete", "ins-owned", "--yes", "--wait", "--ignore-not-found"]
+            "ap-shanghai", ["instance", "delete", "ins-owned", "--yes", "--wait", "--ignore-not-found"]
         ))
 
     def test_unrelated_instance_stops_cleanup_before_deletion(self):
@@ -304,7 +304,7 @@ class ResourceTests(unittest.TestCase):
 
         def execute(region, args):
             nonlocal instance, provider_disabled
-            self.assertEqual(region, "ap-chongqing")
+            self.assertEqual(region, "ap-shanghai")
             calls.append(args)
             success = lambda data: (0, {"Status": "succeeded", "Data": data})
             not_found = (1, {"Status": "failed", "Failure": {"Code": "ResourceNotFound", "Kind": "not_found"}})
