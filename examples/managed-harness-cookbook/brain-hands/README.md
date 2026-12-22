@@ -48,12 +48,12 @@ For the AGS API Key you have two options:
 
 - **Reuse an existing key** if you still have the raw `ApiKey` secret value saved from when it was created (both the [AGS console](https://console.cloud.tencent.com/ags) and `agr` display the raw key value only once at creation time).
 - **Create a dedicated key for this tutorial in step 1** right after loading `.env`, so cleanup is unambiguous. Two limits are worth knowing beforehand:
-  - Each account has an API key quota. When it is full, create fails with `LimitExceeded.APIKeyQuota`. Delete an unused key, or reuse an existing one.
+  - Each account has an API key quota, and each `agr apikey create` call consumes a slot. When it is full, create fails with `LimitExceeded.APIKeyQuota`; list and delete unused keys (`agr apikey list --region ap-guangzhou`) before retrying, or reuse an existing one.
   - `agr apikey delete <key-id> --region ap-guangzhou` has **no** `--yes` flag; it deletes immediately.
 
 ## 1. Set environment variables and run preflight
 
-Replace `replace-with-your-github-user` with the GitHub username that owns your fork of `ags-cookbook` before running:
+Run all commands below from the `brain-hands/` directory (if you are in `managed-harness-cookbook/`, run `cd brain-hands` first), and replace `replace-with-your-github-user` with the GitHub username that owns your fork of `ags-cookbook` before running:
 
 ```bash
 set -a
@@ -76,7 +76,7 @@ If you do not already have a saved raw AGS API Key value for `ap-guangzhou`, cre
 agr apikey create --region ap-guangzhou --name "harness-bh-$HARNESS_NAME_SUFFIX"
 ```
 
-Keep the one-time raw `ApiKey` value ready to paste into the hidden prompt in step 4 (do not write it into `.env` or shell history), and export the returned `KeyId` (for example `ark-********`) so step 8 can delete it:
+Keep the one-time raw `ApiKey` value ready to paste into the hidden prompt in step 4 (do not write it into `.env` or shell history; if you switch shells before step 4, store it temporarily in a `chmod 600` file outside the repository and remove it right after step 4 so you do not have to delete and recreate the key), and export the returned `KeyId` (for example `ark-********`) so step 8 can delete it:
 
 ```bash
 export AGS_API_KEY_ID='ark-replace-me'
@@ -128,7 +128,7 @@ mcp   AGS 代码执行     MARKETPLACE/rec-********/rv-********  <version>      
 ...
 ```
 
-Both servers require your own credentials and are listed in this region's market. Each `REFERENCE` value has the format `MARKETPLACE/<record-id>/<version-id>` — copy the middle `rec-...` segment for each server into the exports below, then inspect both entries:
+Both servers require your own credentials and are listed in this region's market (the list may contain many entries in arbitrary order; pipe the command above through `grep -E 'GitHub|AGS 代码执行'` to locate both quickly). Each `REFERENCE` value has the format `MARKETPLACE/<record-id>/<version-id>` — copy the middle `rec-...` segment for each server into the exports below, then inspect both entries:
 
 ```bash
 export GITHUB_RECORD_ID='rec-replace-me'

@@ -48,12 +48,12 @@ AGS API Key 有两种做法：
 
 - **复用已有密钥**：前提是你仍保存着创建时显示的一次性明文 `ApiKey`（[AGS 控制台](https://console.cloud.tencent.com/ags)和 `agr` 都只在创建时展示一次明文密钥）。
 - **在第 1 步加载 `.env` 后为本教程单独创建一个密钥**，让清理阶段更清晰。动手前有两条限制值得了解：
-  - 每个账号都有 API Key 配额。配额满时创建会返回 `LimitExceeded.APIKeyQuota`。请删除无用密钥，或复用已有密钥。
+  - 每个账号都有 API Key 配额，重复执行 `agr apikey create` 会累积占用配额。配额满时创建会返回 `LimitExceeded.APIKeyQuota`，请先用 `agr apikey list --region ap-guangzhou` 查看并删除无用密钥后再重试，或复用已有密钥。
   - `agr apikey delete <key-id> --region ap-guangzhou` **没有** `--yes` 参数，会直接删除。
 
 ## 1. 设置环境变量并运行预检
 
-执行前，请先将 `replace-with-your-github-user` 替换为拥有 `ags-cookbook` fork 的 GitHub 用户名：
+请在 `brain-hands/` 目录下执行以下所有命令（若当前仍在 `managed-harness-cookbook/`，请先执行 `cd brain-hands`），并将 `replace-with-your-github-user` 替换为拥有 `ags-cookbook` fork 的 GitHub 用户名：
 
 ```bash
 set -a
@@ -76,7 +76,7 @@ export GITHUB_OWNER='replace-with-your-github-user'
 agr apikey create --region ap-guangzhou --name "harness-bh-$HARNESS_NAME_SUFFIX"
 ```
 
-把返回的一次性明文 `ApiKey` 暂留用于第 4 步的隐藏提示输入（不要写入 `.env` 或 shell 历史），并导出返回的 `KeyId`（形如 `ark-********`），方便第 8 步清理：
+把返回的一次性明文 `ApiKey` 暂留用于第 4 步的隐藏提示输入（不要写入 `.env` 或 shell 历史；若在第 4 步前会切换终端或子 shell，可先暂存到仓库外权限为 `600` 的临时文件中并在第 4 步后立即删除，避免明文丢失后需要删掉重建），并导出返回的 `KeyId`（形如 `ark-********`），方便第 8 步清理：
 
 ```bash
 export AGS_API_KEY_ID='ark-replace-me'
@@ -128,7 +128,7 @@ mcp   AGS 代码执行     MARKETPLACE/rec-********/rv-********  <version>      
 ...
 ```
 
-两个服务都需要你自己的凭据，且均已在当前地域上架。上表 `REFERENCE` 列的格式为 `MARKETPLACE/<record-id>/<version-id>`——把各自中间那段 `rec-...` 填入下面两行，然后查看详情：
+两个服务都需要你自己的凭据，且均已在当前地域上架（列表可能包含较多服务且顺序不固定，可将上面命令接 `| grep -E 'GitHub|AGS 代码执行'` 快速定位）。上表 `REFERENCE` 列的格式为 `MARKETPLACE/<record-id>/<version-id>`——把各自中间那段 `rec-...` 填入下面两行，然后查看详情：
 
 ```bash
 export GITHUB_RECORD_ID='rec-replace-me'
