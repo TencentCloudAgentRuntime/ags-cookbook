@@ -177,7 +177,9 @@ The `Status reason` line names the failed step. For an external cause that can b
 agr harness revision publish "$HARNESS_ID" 1 --region "$AGR_REGION" --wait
 ```
 
-An incorrect subnet ID or a region mismatch requires a new Harness with corrected initialization parameters. `harness update` cannot change the saved initialization configuration, so retrying this revision reuses the wrong values. Delete the failed Harness first and clean up any recorded Sandbox Tool as described in step 7. For `ResourceInsufficient.HAVIPQuota`, also clean up using step 7 first, then switch to a VPC with free HAVIP capacity or increase the current VPC quota before recreating the harness.
+If `--wait` returns `WAIT_TIMEOUT`, the service may still be publishing. Check the revision status with `agr harness revision get "$HARNESS_ID" 1 --region "$AGR_REGION"`. When the status is still `PUBLISHING`, continue waiting with `agr harness revision publish "$HARNESS_ID" 1 --region "$AGR_REGION" --wait`. When the status is `PUBLISH_FAILED`, read `Status reason` and follow the guidance above.
+
+An incorrect subnet ID or a region mismatch requires a new Harness with corrected initialization parameters. `harness update` cannot change the saved initialization configuration, so retrying this revision reuses the wrong values. Delete the failed Harness first and clean up any recorded Sandbox Tool and Model Provider as described in step 7, then repeat from **step 3** (register the model provider) before creating the harness again. For `ResourceInsufficient.HAVIPQuota`, also clean up using step 7 first, then switch to a VPC with free HAVIP capacity or increase the current VPC quota before repeating from step 3.
 
 ## 5. Check the ACP endpoint
 
@@ -233,14 +235,16 @@ python3 ../scripts/resources.py cleanup simple --yes
 | Symptom | Cause and fix |
 | --- | --- |
 | `--wait` returns `WAIT_FAILED` | Read `harness revision get` for the publish reason and follow step 4. If a Tool was created, check its events below |
+| `--wait` returns `WAIT_TIMEOUT` | Run `agr harness revision get` for the revision. If still `PUBLISHING`, retry `agr harness revision publish ... --wait`. If `PUBLISH_FAILED`, read `Status reason` |
+| `ACP_HTTP_ERROR` with `429` or `deployment_capacity_exhausted` right after publish | The first instance may still be starting. Wait a few seconds, then retry `endpoint --check` or `harness prompt` |
 | `endpoint --check` keeps returning `ACP_UNAVAILABLE` | An instance may still be starting. If retries keep failing, inspect the Tool's events for startup failures |
 
 Once a Tool exists, query its recent operational events, such as `SandboxStartFailed`:
 
 ```bash
 HARNESS_TOOL_ID=$(agr harness get "$HARNESS_ID" --region "$AGR_REGION" -o json \
-  --jq '.Data.Harness.ResourceInfo.ToolId') && export HARNESS_TOOL_ID &&
-agr event list --region "$AGR_REGION" \
+  --jq '.Data.Harness.ResourceInfo.ToolId // empty') && export HARNESS_TOOL_ID
+test -n "$HARNESS_TOOL_ID" && agr event list --region "$AGR_REGION" \
   --filters "[{\"Name\":\"ToolId\",\"Values\":[\"$HARNESS_TOOL_ID\"]}]"
 ```
 

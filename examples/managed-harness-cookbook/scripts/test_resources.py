@@ -12,6 +12,40 @@ from unittest.mock import patch
 import resources
 
 
+class SettingsTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / "config.toml"
+        path.write_text("[Auth]\nSecret_ID = 'file-id' # comment\n[other]\nsecret_id = 'wrong'\n")
+        self.config = {"Loaded": True, "ConfigFile": str(path), "Values": {
+            "cloud_endpoint": {"Value": "ags.tencentcloudapi.com"},
+            "secret_id": {"Present": True, "Source": "config auth.secret_id"}}}
+        for context in (patch.dict(os.environ, {"AGR_AUTH.SECRET_ID": "deprecated"}, clear=True),
+                        patch.object(resources, "call", return_value=self.config)):
+            context.start()
+            self.addCleanup(context.stop)
+
+    def test_config_id_without_tomllib(self):
+        with patch.dict(sys.modules, {"tomllib": None}):
+            sys.modules.pop("check_prereqs", None)  # Re-import without a cached tomllib.
+            self.assertEqual(resources.current_settings("region")[1], "file-id")
+
+    def test_config_show_selects_the_credential_source(self):
+        os.environ["TENCENTCLOUD_SECRET_ID"] = "env-id"
+        self.assertEqual(resources.current_settings("region")[1], "file-id")
+        self.config["Auth"] = {"SecretIdSource": "TENCENTCLOUD_SECRET_ID"}
+        self.assertEqual(resources.current_settings("region")[1], "env-id")
+        self.config["Values"]["secret_id"]["Source"] = "TENCENTCLOUD_SECRET_ID"
+        self.config["Auth"] = {"SecretIdSource": "config auth.secret_id"}
+        self.assertEqual(resources.current_settings("region")[1], "file-id")
+
+    def test_missing_reported_env_id_does_not_fall_back_to_other_credentials(self):
+        self.config["Values"]["secret_id"]["Source"] = "TENCENTCLOUD_SECRET_ID"
+        with self.assertRaisesRegex(RuntimeError, "credential ID"):
+            resources.current_settings("region")
+
+
 class ResourceTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -84,6 +118,26 @@ class ResourceTests(unittest.TestCase):
                 execute.assert_not_called()
                 self.assertFalse(self.path.exists())
 
+    def test_non_creating_modes_are_rejected_before_pending(self):
+        for flag in ("--generate-skeleton", "--generate-skeleton=input", "--help", "-h"):
+            with self.subTest(flag=flag), patch.object(resources, "execute") as execute:
+                args = argparse.Namespace(resource="model-provider", flags=[flag])
+                state = {}
+                with self.assertRaisesRegex(RuntimeError, "agr directly"):
+                    resources.create(args, self.path, state)
+                execute.assert_not_called()
+                self.assertEqual(state, {})
+                self.assertFalse(self.path.exists())
+
+    def test_unknown_result_records_all_name_spellings(self):
+        for flags in (["--name", "demo"], ["--name=demo"], ["-n", "demo"], ["-n=demo"]):
+            with self.subTest(flags=flags), patch.object(resources, "execute", side_effect=RuntimeError("lost")), \
+                    redirect_stderr(io.StringIO()):
+                args = argparse.Namespace(resource="harness", flags=flags)
+                with self.assertRaisesRegex(RuntimeError, "lost"):
+                    resources.create(args, self.path, {})
+                self.assertEqual(json.loads(self.path.read_text())["Pending"]["Name"], "demo")
+
     def test_get_without_state_has_an_actionable_error(self):
         with patch.object(resources, "ROOT", self.root), patch.object(sys, "argv", ["resources.py", "get", "simple", "ToolId"]), patch.object(resources, "execute") as execute:
             with self.assertRaisesRegex(RuntimeError, "No saved ToolId"):
@@ -140,6 +194,29 @@ class ResourceTests(unittest.TestCase):
         self.assertEqual(execute.call_args.args, ("ap-chongqing", ["harness", "get", "hns-owned"]))
         self.assertEqual(execute.call_count, 1)
 
+    def test_missing_tool_skips_instance_listing_and_delete(self):
+        args = argparse.Namespace(scenario="simple", yes=True, dry_run=False)
+        state = self.bound_state(ToolId="sdt-owned")
+        gone = (1, {"Status": "failed", "Failure": {"Kind": "not_found"}})
+        with patch.object(resources, "execute", return_value=gone) as execute, redirect_stdout(io.StringIO()):
+            resources.cleanup(args, self.path, state)
+        execute.assert_called_once_with("ap-chongqing", ["tool", "get", "sdt-owned"])
+        self.assertTrue(state["Cleaned"])
+
+    def test_partial_delete_reports_cloud_warnings(self):
+        reply = {"Status": "failed", "Failure": {"Code": "PARTIAL_DELETE_FAILED", "Message": "delete failed",
+                                                "Hint": "inspect IDs"}, "Warnings": ["ResourceInUse", "still attached"]}
+        with patch.object(resources, "execute", return_value=(1, reply)), self.assertRaises(RuntimeError) as ctx:
+            resources.call("region", ["tool", "delete", "sdt-owned"])
+        for text in ("PARTIAL_DELETE_FAILED", "delete failed", "inspect IDs", "ResourceInUse", "still attached"):
+            self.assertIn(text, str(ctx.exception))
+
+    def test_model_provider_delete_handles_null_code(self):
+        reply = {"Status": "failed", "Failure": {"Code": None, "Message": "delete failed", "Hint": "retry"}}
+        with patch.object(resources, "execute", side_effect=[(0, {"Status": "succeeded"}), (1, reply)]), \
+                self.assertRaisesRegex(RuntimeError, "UNKNOWN.*delete failed.*retry"):
+            resources.remove_model_provider("region", "mp-owned")
+
     def test_starting_failed_instance_is_not_treated_as_stopped(self):
         args = argparse.Namespace(scenario="simple", yes=True, dry_run=False)
         reply = {"Status": "succeeded", "Data": {"Items": [{"InstanceId": "instance-owned", "ToolId": "sdt-owned", "Status": "STARTING_FAILED"}]}}
@@ -147,7 +224,7 @@ class ResourceTests(unittest.TestCase):
         with patch.object(resources, "execute", return_value=(0, reply)) as execute, redirect_stdout(io.StringIO()):
             with self.assertRaisesRegex(RuntimeError, "STARTING_FAILED"):
                 resources.cleanup(args, self.path, state)
-        self.assertEqual(execute.call_count, 1)
+        self.assertEqual(execute.call_count, 2)
         self.assertNotIn("Cleaned", state)
 
     def test_cleanup_retries_stopping_failed_instance(self):
@@ -156,12 +233,12 @@ class ResourceTests(unittest.TestCase):
         success = lambda data: (0, {"Status": "succeeded", "Data": data})
         failed = {"InstanceId": "ins-owned", "ToolId": "sdt-owned", "Status": "STOPPING_FAILED"}
         gone = (1, {"Status": "failed", "Failure": {"Kind": "not_found"}})
-        replies = [success({"Items": [failed]}), success({}), success({"Items": []}), gone]
+        replies = [success({}), success({"Items": [failed]}), success({}), success({"Items": []}), success({}), gone]
         with patch.object(resources, "execute", side_effect=replies) as execute, \
                 patch.object(resources.time, "sleep"), redirect_stdout(io.StringIO()):
             resources.cleanup(args, self.path, state)
         self.assertTrue(state["Cleaned"])
-        self.assertEqual(execute.call_args_list[1].args, (
+        self.assertEqual(execute.call_args_list[2].args, (
             "ap-chongqing", ["instance", "delete", "ins-owned", "--yes", "--wait", "--ignore-not-found"]
         ))
 
@@ -172,7 +249,7 @@ class ResourceTests(unittest.TestCase):
         with patch.object(resources, "execute", return_value=(0, reply)) as execute, redirect_stdout(io.StringIO()):
             with self.assertRaisesRegex(RuntimeError, "recorded ToolId"):
                 resources.cleanup(args, self.path, state)
-        self.assertEqual(execute.call_count, 1)
+        self.assertEqual(execute.call_count, 2)
         self.assertNotIn("Cleaned", state)
 
     def test_empty_credential_provider_skips_secret_delete(self):
@@ -272,17 +349,37 @@ class ResourceTests(unittest.TestCase):
         self.assertFalse(any("delete" in call for call in calls[first_count:]))
         verbs = [call[:2] for call in calls]
         self.assertLess(verbs.index(["harness", "delete"]), verbs.index(["instance", "delete"]))
+        self.assertLess(verbs.index(["tool", "get"]), verbs.index(["instance", "list"]))
         self.assertLess(verbs.index(["instance", "delete"]), verbs.index(["tool", "delete"]))
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
 
-    def test_auth_failure_during_create_clears_pending(self):
+    def test_first_create_rejection_removes_empty_state(self):
+        for kind in ("auth", "usage"):
+            reply = {"Status": "failed", "Failure": {"Code": "REJECTED", "Kind": kind,
+                                                    "Message": "invalid input", "Hint": "check config"}}
+            state = {}
+            with self.subTest(kind=kind), patch.object(resources, "execute", return_value=(4, reply)):
+                with self.assertRaisesRegex(RuntimeError, "REJECTED.*invalid input.*check config"):
+                    self.create("model-provider", state)
+                self.assertFalse(self.path.exists())
+                self.assertEqual(state, {})
+
+    def test_create_rejection_keeps_every_tracked_resource(self):
         reply = {"Status": "failed", "Failure": {"Code": "AUTH_FAILED", "Kind": "auth"}}
-        state = {}
-        with patch.object(resources, "execute", return_value=(4, reply)):
-            with self.assertRaisesRegex(RuntimeError, "AUTH_FAILED"):
-                self.create("model-provider", state)
-        saved = json.loads(self.path.read_text())
-        self.assertNotIn("Pending", saved)
+        for field in ("ModelProviderId", "HarnessId", "ToolId", "DeploymentId", "SpaceId", "ProviderId",
+                      "CredentialProviderId", "CredentialSecrets"):
+            state = self.bound_state(**{field: ["secret"] if field == "CredentialSecrets" else "owned"})
+            original = dict(state)
+            with self.subTest(field=field), patch.object(resources, "execute", return_value=(4, reply)):
+                with self.assertRaisesRegex(RuntimeError, "AUTH_FAILED"):
+                    self.create("harness" if field == "ModelProviderId" else "model-provider", state)
+                self.assertEqual(json.loads(self.path.read_text()), original)
+
+    def test_ambiguous_failure_preserves_pending_even_without_ids(self):
+        reply = {"Status": "failed", "Failure": {"Code": "TIMEOUT", "Kind": "transport"}}
+        with patch.object(resources, "execute", return_value=(1, reply)), self.assertRaisesRegex(RuntimeError, "TIMEOUT"):
+            self.create("model-provider", {})
+        self.assertEqual(json.loads(self.path.read_text())["Pending"]["Name"], "my-demo")
 
     def test_session_cleanup_sleeps_between_retries(self):
         args = argparse.Namespace(scenario="scaling-session", yes=True, dry_run=False)

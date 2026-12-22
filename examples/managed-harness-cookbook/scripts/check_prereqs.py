@@ -1,5 +1,6 @@
 """Read-only managed harness permission and network preflight."""
 from datetime import datetime, timezone
+import fnmatch
 import hashlib
 import http.client
 import hmac
@@ -26,6 +27,8 @@ def warn(message):
 
 
 def role_name(arn):
+    if "uin/100000000001:" in arn:
+        raise RuntimeError("Replace the example UIN in AGR_ROLE_ARN with your Tencent Cloud account UIN.")
     match = re.fullmatch(r"qcs::cam::uin/[0-9]+:roleName/([^/\s]+)", arn)
     if not match:
         raise RuntimeError("Set AGR_ROLE_ARN to qcs::cam::uin/<account-number>:roleName/<role-name>.")
@@ -98,18 +101,16 @@ def config_auth(path):
     return auth
 
 
-def credentials(region):
+def credentials(config):
     names = ("secret_id", "secret_key", "token")
     values = {k: os.getenv("TENCENTCLOUD_" + k.upper()) for k in names}
-    if not all(values.values()):
+    if not all(values.values()) and config.get("Loaded") is True:
         try:
-            config = agr("config show", region)
-            if config.get("Loaded") is True:
-                auth = config_auth(config["ConfigFile"])
-                for k in names:
-                    if not values[k] and isinstance(auth.get(k), str):
-                        values[k] = auth[k]
-        except (OSError, ValueError, KeyError, TypeError, RuntimeError):
+            auth = config_auth(config["ConfigFile"])
+            for k in names:
+                if not values[k] and isinstance(auth.get(k), str):
+                    values[k] = auth[k]
+        except (OSError, ValueError, KeyError, TypeError):
             warn("Could not read agr credential configuration. Verify CAM and VPC settings manually.")
             return None
     if not values["secret_id"] or not values["secret_key"]:
@@ -118,9 +119,9 @@ def credentials(region):
     return tuple(values[k] for k in names)
 
 
-def signed_request(service, action, region, params, creds, now):
+def signed_request(service, action, region, params, creds, now, suffix="tencentcloudapi.com"):
     secret_id, secret_key, token = creds
-    host = service + ".tencentcloudapi.com"
+    host = f"{service}.{suffix}"
     body = json.dumps(params, separators=(",", ":")).encode()
     content_type = "application/json"
     signed = "content-type;host"
@@ -155,8 +156,8 @@ class CloudError(RuntimeError):
         super().__init__(f"{action}: {code}. Check the account, region and service configuration.")
 
 
-def cloud_call(service, action, region, params, creds):
-    req = signed_request(service, action, region, params, creds, datetime.now(timezone.utc))
+def cloud_call(service, action, region, params, creds, suffix="tencentcloudapi.com"):
+    req = signed_request(service, action, region, params, creds, datetime.now(timezone.utc), suffix)
     try:
         try:
             response = request.build_opener(NoRedirect).open(req, timeout=20)
@@ -170,7 +171,8 @@ def cloud_call(service, action, region, params, creds):
                 raise CloudError(action, f"HTTP{response.status}")
             return data
     except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError):
-        raise RuntimeError(f"{action}: could not read Tencent Cloud response. Check network access and credentials.") from None
+        raise RuntimeError(f"{action}: could not read Tencent Cloud response. Check network access and credentials. "
+                           "Set PREFLIGHT_SKIP_CLOUD_CHECKS=1 to skip direct CAM and VPC checks.") from None
 
 
 def optional_read(call, action, params, hint=None):
@@ -199,8 +201,8 @@ def items(value):
 
 
 def covers(statement, action):
-    actions = {a.removeprefix("name/") for a in items(statement.get("action"))}
-    return bool(actions & {action, action.split(":")[0] + ":*", "*"})
+    return any(fnmatch.fnmatchcase(action, pattern.removeprefix("name/"))
+               for pattern in items(statement.get("action")) if isinstance(pattern, str))
 
 
 def check_role(call, name, scenario):
@@ -213,9 +215,15 @@ def check_role(call, name, scenario):
         raise
     if data is None:
         return
-    role = data["RoleInfo"]
-    if not any(covers(s, "sts:AssumeRole") and "ags.cloud.tencent.com" in items(s.get("principal", {}).get("service"))
-               for s in statements(role["PolicyDocument"])):
+    try:
+        role = data["RoleInfo"]
+        trusted = any(isinstance(s.get("principal"), dict)
+                      and "ags.cloud.tencent.com" in items(s["principal"].get("service"))
+                      and covers(s, "sts:AssumeRole")
+                      for s in statements(role["PolicyDocument"]))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise RuntimeError(f'Could not parse the trust policy for role "{name}". Verify it in CAM.') from None
+    if not trusted:
         raise RuntimeError(f'Role "{name}" trust policy must allow ags.cloud.tencent.com to call sts:AssumeRole.')
     policies = []
     page = 1
@@ -310,10 +318,21 @@ def main(scenario):
     check_caller(scenario, region)
     if os.getenv("PREFLIGHT_SKIP_CLOUD_CHECKS") == "1":
         return
-    creds = credentials(region)
+    try:
+        config = agr("config show", region)
+    except RuntimeError:
+        warn("Could not read the effective agr configuration. Skipping direct CAM and VPC checks.")
+        return
+    endpoint = os.getenv("AGR_CLOUD_ENDPOINT") or config.get("Values", {}).get("cloud_endpoint", {}).get("Value", "")
+    suffixes = ("internal.tencentcloudapi.com", "intl.tencentcloudapi.com", "tencentcloudapi.com")
+    suffix = next((s for s in suffixes if isinstance(endpoint, str) and endpoint.lower().endswith("." + s)), None)
+    if not suffix:
+        warn("Custom or unknown AGR_CLOUD_ENDPOINT. Skipping direct CAM and VPC checks. Verify them manually.")
+        return
+    creds = credentials(config)
     if creds:
-        check_role(lambda a, p: cloud_call("cam", a, "", p, creds), name, scenario)
-        check_network(lambda a, p: cloud_call("vpc", a, region, p, creds), region,
+        check_role(lambda a, p: cloud_call("cam", a, "", p, creds, suffix), name, scenario)
+        check_network(lambda a, p: cloud_call("vpc", a, region, p, creds, suffix), region,
                       os.environ["HARNESS_SUBNET_ID"], os.environ["HARNESS_SECURITY_GROUP_ID"])
 
 

@@ -9,11 +9,11 @@ Complete the shared [prerequisites](../README.md#prerequisites) and [configurati
 | Setting | Where it is set | How to change it later |
 | --- | --- | --- |
 | Engine, models, prompt, Skills, Plugins, MCP, session space | Harness draft | `harness update`, then create and publish a revision |
-| Role, VPC network | Initialization configuration of `harness create` | Cannot be changed through the harness |
-| Instance resources, storage mounts, logs | Initialization configuration of `harness create` | Change the underlying Tool with `agr tool update` |
-| Scaling, idle policy, session affinity | Initialization configuration of `harness create` | Change the underlying Deployment with `agr deployment update` |
+| VPC network (`SubnetIds` / `SecurityGroupIds`), `--role-arn`, session affinity (`AffinityConfiguration`), log configuration (`LogConfiguration`) | Initialization configuration of `harness create` | Immutable after create; requires a new Harness |
+| Scaling (`ScalingConfiguration`: min/max instances and per-instance concurrency), idle lifecycle (`LifecycleConfiguration`: idle timeout and pause/stop), tags (`Tags`) | Initialization configuration of `harness create` | `agr deployment update` (`ModifyDeployment`) |
+| Description, tags, custom container configuration (`CustomConfiguration`: CPU/memory/storage/env/security context), updating existing image mounts (`StorageMounts`) | Initialization configuration of `harness create` | `agr tool update` (`UpdateSandboxTool`) |
 
-The initialization configuration is used only when the first publish creates the Tool and the Deployment. Later publishes update only the harness-managed image, startup arguments, and managed environment variables; they do not overwrite network, mount, scaling, or other changes you make through Tool or Deployment commands.
+The initialization configuration is used only when the first publish creates the Tool and the Deployment. Later publishes update only the harness-managed image, startup arguments, and managed environment variables; they do not overwrite direct Tool or Deployment tuning such as scaling, idle lifecycle, or tags that you applied after create.
 
 Defaults when the initialization configuration omits a value:
 

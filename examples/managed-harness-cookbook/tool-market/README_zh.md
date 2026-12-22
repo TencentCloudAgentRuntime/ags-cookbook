@@ -200,7 +200,7 @@ bash -c '
   printf "%s" "$github_pat" | agr credential secret set --region "$AGR_REGION" \
     --credential-provider-id "$GITHUB_CREDENTIAL_PROVIDER_ID" \
     --user-id harness-market --scope github \
-    --from-stdin
+    --from-stdin --overwrite-allowed
 '
 ```
 
@@ -213,10 +213,24 @@ agr harness update "$HARNESS_ID" --region "$AGR_REGION" \
   --mcp "deepwiki=$DEEPWIKI_REF" \
   --mcp "github=$GITHUB_REF" \
   --mcp-credential "github=$GITHUB_CREDENTIAL_PROVIDER_ID/harness-market/github" \
-  --mcp-header 'github:Authorization=Bearer ${credential}'
+  --mcp-header 'github:Authorization=Bearer ${credential}' \
+  --mcp-header 'github:X-MCP-Tools=get_file_contents,list_commits,list_branches,issue_read'
 
 agr harness revision diff "$HARNESS_ID" live draft --region "$AGR_REGION"
 agr harness revision create "$HARNESS_ID" --region "$AGR_REGION" --publish --wait
+```
+
+在 `pi@1.3.0` 配合官方 GitHub MCP 时，通过 `X-MCP-Tools` 收窄暴露给模型的工具集合，避免启用全部 GitHub MCP 工具，便于按最小权限使用。
+
+发布修订 3 后，仍运行在修订 2 上的实例不会自动下线。验证 GitHub MCP 前请先删除这些旧实例：
+
+```bash
+agr instance list --tool-id "$HARNESS_TOOL_ID" --region "$AGR_REGION"
+export HARNESS_INSTANCE_ID='replace-with-rev2-instance-id'
+agr instance delete "$HARNESS_INSTANCE_ID" --region "$AGR_REGION" --yes --wait
+
+agr harness prompt "$HARNESS_ID" --region "$AGR_REGION" \
+  'Use the github MCP server to list branches on facebook/react and reply with only the branch count as a number.'
 ```
 
 `${credential}` 必须写在单引号里，避免被 shell 展开。平台在实例访问 MCP 时读取密钥并替换 `${credential}`，密钥不会写进 Harness 或修订。
@@ -287,3 +301,4 @@ python3 ../scripts/resources.py cleanup tool-market --yes
 | 发布失败，原因为 `Skill preparation failed` | Skill 版本不可读或与其他 Skill 同名。修改草稿后创建新修订 |
 | 实例启动时报 MCP 名称不合法 | 通过 `--mcp-servers` 写入了含 `.` 等字符的名称。改用 `--mcp`，名称只用字母、数字、`_` 和 `-` |
 | MCP 调用返回 401 | Token 无效，或 `--mcp-credential` 的 user-id/scope 与 `credential secret set` 时不一致 |
+| 修正输错的 Token 后再次执行 `credential secret set` 被拒绝 | 加上 `--overwrite-allowed`，用新密钥覆盖已有条目 |

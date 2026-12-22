@@ -21,7 +21,12 @@ flowchart LR
 | **Brain** | Managed Harness (`ap-chongqing`) | Managed GitHub PAT + AGS API Key (injected per MCP call) | Plan changes, read files/issues, create branches, push verified files, open Draft PRs via `github` MCP | Local repo cloning, file editing, building, or testing on the Brain instance |
 | **Hands** | `code-interpreter-v1` sandbox (`ap-guangzhou`) via `ags-code` MCP | **None** (zero GitHub credentials) | `git clone` over HTTPS, edit files, run preinstalled `python3 -m unittest`, return outputs | Reading or receiving any GitHub token; pushing directly to GitHub |
 
-This boundary is enforced in the harness system prompt ([system-prompt.md](./system-prompt.md)), uploaded via `--system-prompt @system-prompt.md` and shipped with the harness revision — so every session starts with the same rules.
+**Platform-enforced isolation:** the Hands sandbox never receives your GitHub PAT. The platform injects it only on Brain outbound calls to the `github` MCP server. **Prompt-level workflow separation:** the harness system prompt ([system-prompt.md](./system-prompt.md)), uploaded via `--system-prompt @system-prompt.md`, requires Brain to delegate clone, edit, and test work to `ags-code` Hands — steps 6 and 7 audit tool calls to confirm Brain-local built-ins never touch the repository.
+
+Things to know before you run prompts:
+
+- All sessions share one Harness-scoped identity and the fixed `brain-hands` MCP credentials (`brain-hands/github` and `brain-hands/ags-code`); there is no per end-user isolation. Track each `SessionId` in your application and authorize access yourself.
+- Only one writer should send turns for a given `SessionId` at a time. Serialize requests per `SessionId` in your caller; the platform does not provide a server-side single-writer lock on sessions.
 
 The two regions are intentional: the Brain harness lives in `ap-chongqing` alongside your model provider and VPC, while Hands runs in `ap-guangzhou`, where the official `AGS 代码执行` MCP endpoint is hosted.
 
@@ -61,7 +66,7 @@ export SESSION_SPACE_NAME="harness-bh-$HARNESS_NAME_SUFFIX" &&
 export GITHUB_OWNER='replace-with-your-github-user'
 ```
 
-Preflight checks the shared values, that the CLI is a preview build with the managed harness commands, and `agr doctor`. It creates no cloud resources and ends with `Preflight passed: brain-hands (ap-chongqing).`
+Preflight checks the shared values, that `AGR_UNSTABLE_PREVIEW=1` is set and `agr` `v1.0.0` or newer exposes the managed harness commands, and runs `agr doctor`. It creates no cloud resources and ends with `Preflight passed: brain-hands (ap-chongqing).`
 
 If you do not already have a saved raw AGS API Key value for `ap-guangzhou`, create a dedicated key for this tutorial now (using `HARNESS_NAME_SUFFIX` from `.env`) **before** creating the Session Space, so a `LimitExceeded.APIKeyQuota` error does not leave a recorded `SpaceId` in `.state/brain-hands.json`:
 
@@ -198,7 +203,7 @@ bash -c '
   printf "%s" "$github_pat" | agr credential secret set --region "$AGR_REGION" \
     --credential-provider-id "$CREDENTIAL_PROVIDER_ID" \
     --user-id brain-hands --scope github \
-    --from-stdin
+    --from-stdin --overwrite-allowed
 '
 ```
 
@@ -221,7 +226,7 @@ bash -c '
   printf "%s" "$ags_api_key" | agr credential secret set --region "$AGR_REGION" \
     --credential-provider-id "$CREDENTIAL_PROVIDER_ID" \
     --user-id brain-hands --scope ags-code \
-    --from-stdin
+    --from-stdin --overwrite-allowed
 '
 ```
 
@@ -376,13 +381,13 @@ agr harness revision get "$HARNESS_ID" 1 --region "$AGR_REGION"
 Check the revision status returned above:
 
 - If the revision is still `PUBLISHING` (for example after `WAIT_TIMEOUT`), follow the ongoing publish with `--wait` below (this skips starting a duplicate publish).
-- If the revision ended in `PUBLISH_FAILED`, read the `Status reason` line. For an external issue that does not require changing the saved subnet, VPC, or region configuration, fix it and retry publishing the same revision:
+- If the revision ended in `PUBLISH_FAILED`, read the `Status reason` line. For an external issue that does not require changing the saved subnet, VPC, region, or `--role-arn` configuration, fix it and retry publishing the same revision:
 
 ```bash
 agr harness revision publish "$HARNESS_ID" 1 --region "$AGR_REGION" --wait
 ```
 
-If the subnet ID, VPC, or region choice was wrong, follow step 8 to clean up and recreate the harness with corrected initialization parameters.
+If the subnet ID, VPC, region, or `--role-arn` was wrong, follow step 8 to clean up and recreate the harness with corrected initialization parameters.
 
 ## 6. Turn 1: inspect in Brain, implement and test in Hands
 
@@ -426,8 +431,7 @@ for call in calls:
 brain_local = [
     (call.get("Status"), call.get("Title"))
     for call in calls
-    if (title := call.get("Title") or "")
-    and title != "codemode"
+    if (title := call.get("Title") or "") != "codemode"
     and not title.startswith("mcp__")
 ]
 print("Brain-local tool calls:", brain_local or "none")
@@ -492,6 +496,8 @@ agr harness prompt "$HARNESS_ID" --region "$AGR_REGION" --timeout 10m \
 
 ## 7. Turn 2: review and publish a Draft PR through Brain's GitHub MCP
 
+The Hands sandbox uses a **600-second idle window** between MCP calls. If manual review after Turn 1 takes longer than ten minutes, the sandbox may be reclaimed and Turn 2's `read_file` will not find the test file. Recover by re-running Turn 1, or ask Turn 2 to re-clone the repository in Hands and rewrite the approved test file before publishing.
+
 With the AGR Session Space enabled, `--session-id "$SESSION_ID"` restores conversation history from the cloud even if a different Brain instance handles Turn 2, while `--affinity-id "$AFFINITY_ID"` routes Turn 2 to the same warm instance when available. Extract and validate both IDs from Turn 1 first — the block below clears any stale values and exits if Turn 1 did not succeed with both IDs:
 
 ```bash
@@ -517,7 +523,7 @@ test -n "${RUN_DIR:-}" && test -n "${SESSION_ID:-}" && test -n "${AFFINITY_ID:-}
 agr harness prompt "$HARNESS_ID" --region "$AGR_REGION" - \
   --session-id "$SESSION_ID" --affinity-id "$AFFINITY_ID" \
   --timeout 10m -o json > "$RUN_DIR/turn2.json" <<PROMPT
-Read the exact verified file examples/deployment-cookbook/brain-hands-session/hands/test_workspace_server.py back from the ags-code Hands sandbox with read_file.
+Read the exact verified file /tmp/ags-cookbook/examples/deployment-cookbook/brain-hands-session/hands/test_workspace_server.py back from the ags-code Hands sandbox with read_file.
 
 Then use only the github MCP server to create branch test/brain-hands-$HARNESS_NAME_SUFFIX from main in $GITHUB_OWNER/ags-cookbook, push that exact file, and open a Draft pull request against main in $GITHUB_OWNER/ags-cookbook. Use the title "test(brain-hands): add unit tests for workspace_server" and a body that names the file, the unittest command from Hands, and the test result.
 
@@ -547,8 +553,7 @@ for call in calls:
 brain_local = [
     (call.get("Status"), call.get("Title"))
     for call in calls
-    if (title := call.get("Title") or "")
-    and title != "codemode"
+    if (title := call.get("Title") or "") != "codemode"
     and not title.startswith("mcp__")
 ]
 print("Brain-local tool calls:", brain_local or "none")
@@ -622,5 +627,7 @@ test -n "${RUN_DIR:-}" && rm -rf "$RUN_DIR"
 | `PROMPT_TIMEOUT` on Turn 2, or a transient GitHub MCP `502` | `agr harness prompt` never resends a turn, and a cancelled turn may still have finished. Check existing branches and pull requests on GitHub before retrying, then ask only for the missing step |
 | `502 credential_resolution_failed` when calling a model or MCP server | The platform could not resolve or inject the managed credential. Verify that the credential provider is active, the user ID and scope exist, and the VPC subnet has outbound internet access (NAT gateway and security group egress rules). If the error persists, contact Tencent Cloud support with the Harness ID and RequestId |
 | `401` from the GitHub MCP server, or `400`/`401` from the AGS Code MCP server | The token is invalid, has a trailing newline, or is missing permissions — or the credential user ID and scope in `--mcp-credential` differ from `agr credential secret set` (both must be `brain-hands/github` and `brain-hands/ags-code`). When piping secrets non-interactively, strip newlines with `tr -d '\r\n'` |
+| `credential secret set` rejects an existing secret after you fix a mistyped token | Add `--overwrite-allowed` on both `agr credential secret set` commands in step 4 |
+| Turn 2 `read_file` cannot find the test file | Hands reclaimed the sandbox after more than ~600 seconds of idle time since Turn 1. Re-run Turn 1 or have Turn 2 re-clone in Hands and rewrite the approved test file |
 | GitHub MCP exposes no callable tools in a session | Ensure `--mcp-header 'github:X-MCP-Tools=...'` is set as shown in step 5 to scope the exposed GitHub MCP toolset |
 | `ResourceInsufficient.HAVIPQuota` while publishing | (1) Clean up the failed harness using step 8 first. `harness update` cannot change the VPC or subnet. (2) Switch to a VPC with free HAVIP capacity, clean up unused Sandbox Tools, or request a HAVIP quota increase in the VPC console. (3) Recreate the harness. |

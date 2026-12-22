@@ -1,6 +1,6 @@
 # Coding Agent 示例：连接 GitHub 完成一个代码任务并提交 PR
 
-本教程用托管 Harness 搭一个像小团队一样分工的编码 Agent：**Brain**（`pi@1.3.0` + TokenHub `hy4`）接入工具市场里的两个官方 MCP 服务——**GitHub** 和 **AGS 代码执行**。Brain 通过 GitHub MCP 读取仓库和 Issue，把克隆、改代码、装工具链和跑测试全部交给隔离沙箱（**Hands**），等测试通过后再用验证好的文件创建 Draft Pull Request。
+本教程用托管 Harness 搭一个像小团队一样分工的编码 Agent：**Brain**（`pi@1.3.0` + TokenHub `hy4`）接入工具市场里的两个官方 MCP 服务——**GitHub** 和 **AGS 代码执行**。Brain 通过 GitHub MCP 读取仓库和 Issue，把克隆、改代码和跑测试全部交给隔离沙箱（**Hands**），等测试通过后再用验证好的文件创建 Draft Pull Request。
 
 这种拆分的核心是**最小权限**：GitHub 个人访问令牌（PAT）只在 Brain 调用 GitHub MCP 时由平台动态注入，永远不会进入执行仓库代码的构建沙箱。即便仓库里的 `Makefile`、安装脚本或测试代码是恶意的，也窃取不到仓库的推送权限。
 
@@ -21,7 +21,12 @@ flowchart LR
 | **Brain** | 托管 Harness（`ap-chongqing`） | 托管 GitHub PAT + AGS API Key（调用 MCP 时由平台按需注入） | 规划改动，通过 `github` MCP 读文件/Issue、建分支、推文件、开 Draft PR | 在 Brain 实例本地克隆仓库、改代码或跑构建测试 |
 | **Hands** | `code-interpreter-v1` 沙箱（`ap-guangzhou`，经 `ags-code` MCP 调度） | **无**（零 GitHub 凭据） | 通过 HTTPS 克隆公开仓库、改代码、使用内置 `python3 -m unittest` 运行测试并返回结果 | 读取或接收任何 GitHub 令牌；直接向 GitHub 推送代码 |
 
-这种边界不靠临场口头约定，而是固化在 [system-prompt.md](./system-prompt.md) 中，通过 `--system-prompt @system-prompt.md` 随 Harness 修订一起发布——因此每次新会话启动都强制遵循同一套规则。
+**平台强制隔离：** Hands 沙箱永远不会收到你的 GitHub PAT；平台只在 Brain 出站访问 `github` MCP 时注入令牌。**提示词层工作流分离：** [system-prompt.md](./system-prompt.md) 经 `--system-prompt @system-prompt.md` 随 Harness 修订发布，要求 Brain 把克隆、改代码和测试交给 `ags-code` Hands——第 6、7 步的工具调用审计用于确认 Brain 本地内置工具未接触仓库。
+
+动手发提示词前还需要知道：
+
+- 所有会话共用同一 Harness 级身份和固定的 `brain-hands` MCP 凭据（`brain-hands/github` 与 `brain-hands/ags-code`），不按终端用户隔离。应用侧应记录每个 `SessionId` 的归属并自行鉴权。
+- 同一 `SessionId` 同一时刻只能有一个写入方发起轮次。调用方应按 `SessionId` 串行发送请求；平台不提供会话级的服务端单写锁。
 
 跨地域部署是有意为之：Brain 留在 `ap-chongqing`，和你的模型服务、VPC 放在一起；Hands 运行在官方 `AGS 代码执行` MCP 端点所在的 `ap-guangzhou`。
 
@@ -61,7 +66,7 @@ export SESSION_SPACE_NAME="harness-bh-$HARNESS_NAME_SUFFIX" &&
 export GITHUB_OWNER='replace-with-your-github-user'
 ```
 
-预检会校验公共配置、确认 CLI 是包含托管 Harness 命令的 preview 构建，并运行 `agr doctor`。它不会创建云资源，最后输出 `Preflight passed: brain-hands (ap-chongqing).`
+预检会校验公共配置、确认已设置 `AGR_UNSTABLE_PREVIEW=1` 且 `agr` `v1.0.0` 或更新版本提供托管 Harness 命令，并运行 `agr doctor`。它不会创建云资源，最后输出 `Preflight passed: brain-hands (ap-chongqing).`
 
 如果手头还没有已保存的 `ap-guangzhou` 明文 AGS API Key，请**先**（已从 `.env` 加载 `HARNESS_NAME_SUFFIX`）为本教程单独创建密钥，再创建 Session Space，这样若出现 `LimitExceeded.APIKeyQuota`，不会在 `.state/brain-hands.json` 里留下已记录的 `SpaceId`：
 
@@ -198,7 +203,7 @@ bash -c '
   printf "%s" "$github_pat" | agr credential secret set --region "$AGR_REGION" \
     --credential-provider-id "$CREDENTIAL_PROVIDER_ID" \
     --user-id brain-hands --scope github \
-    --from-stdin
+    --from-stdin --overwrite-allowed
 '
 ```
 
@@ -221,7 +226,7 @@ bash -c '
   printf "%s" "$ags_api_key" | agr credential secret set --region "$AGR_REGION" \
     --credential-provider-id "$CREDENTIAL_PROVIDER_ID" \
     --user-id brain-hands --scope ags-code \
-    --from-stdin
+    --from-stdin --overwrite-allowed
 '
 ```
 
@@ -376,13 +381,13 @@ agr harness revision get "$HARNESS_ID" 1 --region "$AGR_REGION"
 根据上面返回的修订状态处理：
 
 - 如果修订仍处于 `PUBLISHING`（例如遇到 `WAIT_TIMEOUT`），直接执行下面的 `--wait` 命令继续等待本次发布完成（不会重复发起新发布）。
-- 如果修订进入了 `PUBLISH_FAILED`，查看 `Status reason` 行；若属于无需修改已保存子网、VPC 或地域配置的外部问题，修复后执行同一条命令重试发布：
+- 如果修订进入了 `PUBLISH_FAILED`，查看 `Status reason` 行；若属于无需修改已保存子网、VPC、地域或 `--role-arn` 配置的外部问题，修复后执行同一条命令重试发布：
 
 ```bash
 agr harness revision publish "$HARNESS_ID" 1 --region "$AGR_REGION" --wait
 ```
 
-若子网 ID、VPC 或地域选择有误，请按第 8 步清理后，用正确的初始化参数重新创建 Harness。
+若子网 ID、VPC、地域或 `--role-arn` 选择有误，请按第 8 步清理后，用正确的初始化参数重新创建 Harness。
 
 ## 6. 第一轮：Brain 检查，Hands 实现并测试
 
@@ -426,8 +431,7 @@ for call in calls:
 brain_local = [
     (call.get("Status"), call.get("Title"))
     for call in calls
-    if (title := call.get("Title") or "")
-    and title != "codemode"
+    if (title := call.get("Title") or "") != "codemode"
     and not title.startswith("mcp__")
 ]
 print("Brain-local tool calls:", brain_local or "none")
@@ -492,6 +496,8 @@ agr harness prompt "$HARNESS_ID" --region "$AGR_REGION" --timeout 10m \
 
 ## 7. 第二轮：评审并通过 Brain 的 GitHub MCP 创建 Draft PR
 
+Hands 沙箱在 MCP 调用之间约有 **600 秒**空闲窗口。若第一轮结束后人工评审超过十分钟，沙箱可能被回收，第二轮的 `read_file` 将找不到测试文件。可重新执行第一轮，或让第二轮在 Hands 中重新克隆仓库并写入已确认的测试文件后再发布。
+
 接入 AGR Session Space 后，即使第二轮由新的 Brain 实例处理，`--session-id "$SESSION_ID"` 也能从云端恢复完整对话历史；同时传入 `--affinity-id "$AFFINITY_ID"` 可在原实例存活时优先路由回去。先提取并校验第一轮的两个 ID（下面的命令会清空旧值，如果第一轮未成功或缺少任一 ID 会直接报错退出）：
 
 ```bash
@@ -517,7 +523,7 @@ test -n "${RUN_DIR:-}" && test -n "${SESSION_ID:-}" && test -n "${AFFINITY_ID:-}
 agr harness prompt "$HARNESS_ID" --region "$AGR_REGION" - \
   --session-id "$SESSION_ID" --affinity-id "$AFFINITY_ID" \
   --timeout 10m -o json > "$RUN_DIR/turn2.json" <<PROMPT
-Read the exact verified file examples/deployment-cookbook/brain-hands-session/hands/test_workspace_server.py back from the ags-code Hands sandbox with read_file.
+Read the exact verified file /tmp/ags-cookbook/examples/deployment-cookbook/brain-hands-session/hands/test_workspace_server.py back from the ags-code Hands sandbox with read_file.
 
 Then use only the github MCP server to create branch test/brain-hands-$HARNESS_NAME_SUFFIX from main in $GITHUB_OWNER/ags-cookbook, push that exact file, and open a Draft pull request against main in $GITHUB_OWNER/ags-cookbook. Use the title "test(brain-hands): add unit tests for workspace_server" and a body that names the file, the unittest command from Hands, and the test result.
 
@@ -547,8 +553,7 @@ for call in calls:
 brain_local = [
     (call.get("Status"), call.get("Title"))
     for call in calls
-    if (title := call.get("Title") or "")
-    and title != "codemode"
+    if (title := call.get("Title") or "") != "codemode"
     and not title.startswith("mcp__")
 ]
 print("Brain-local tool calls:", brain_local or "none")
@@ -622,5 +627,7 @@ test -n "${RUN_DIR:-}" && rm -rf "$RUN_DIR"
 | 第二轮 `PROMPT_TIMEOUT`，或 GitHub MCP 瞬时 `502` | `agr harness prompt` 从不重发轮次，被取消的轮次也可能已经完成。重试前先检查 GitHub 上已有的分支和 Pull Request，然后只让它补齐缺失步骤 |
 | 调用模型或 MCP 服务时报 `502 credential_resolution_failed` | 平台未能解析或注入托管凭据。请检查凭据提供商状态、对应 user ID 与 scope 是否存在，以及 VPC 子网是否具备公网出口（NAT 网关与安全组出站规则）。若仍报错，请携带 Harness ID 与 RequestId 联系腾讯云技术支持 |
 | GitHub MCP 返回 `401`，或 AGS Code MCP 返回 `400`/`401` | 令牌无效、末尾带换行符或权限不足，或者 `--mcp-credential` 中的用户 ID 与 scope 和 `agr credential secret set` 不一致（二者都必须是 `brain-hands/github` 和 `brain-hands/ags-code`）。非交互管道传入时请先用 `tr -d '\r\n'` 去掉换行 |
+| 修正 Token 后再次执行 `credential secret set` 被拒绝 | 在第 4 步两条 `agr credential secret set` 命令上添加 `--overwrite-allowed` |
+| 第二轮 `read_file` 找不到测试文件 | 自第一轮结束起 Hands 空闲超过约 600 秒，沙箱已被回收。重新执行第一轮，或让第二轮在 Hands 中重新克隆并写入已确认的测试文件 |
 | 会话中 GitHub MCP 未暴露可调用工具 | 确认已按第 5 步配置 `--mcp-header 'github:X-MCP-Tools=...'`，显式声明本场景所需的 GitHub MCP 工具集合 |
 | 发布时出现 `ResourceInsufficient.HAVIPQuota` | ① 先按第 8 步清理失败的 Harness；`harness update` 无法修改 VPC 或子网。② 换用 HAVIP 配额有余量的 VPC、清理闲置 Sandbox Tool，或在 VPC 控制台申请提高 HAVIP 配额。③ 重新创建 Harness。 |

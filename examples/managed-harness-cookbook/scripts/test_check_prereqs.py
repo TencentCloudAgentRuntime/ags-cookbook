@@ -14,6 +14,9 @@ from urllib.parse import quote
 import check_prereqs as checks
 
 
+DEFAULT_CONFIG = {"Values": {"cloud_endpoint": {"Value": "ags.tencentcloudapi.com"}}}
+
+
 class PreflightTest(unittest.TestCase):
     def setUp(self):
         self.out, self.err = io.StringIO(), io.StringIO()
@@ -29,6 +32,10 @@ class CallerTests(PreflightTest):
         for arn in ("", prefix, prefix + "x/y", prefix + "a b", prefix + "foo\n", prefix.replace("123", "ABC") + "x"):
             with self.subTest(arn=arn), self.assertRaisesRegex(RuntimeError, "AGR_ROLE_ARN"):
                 checks.role_name(arn)
+
+    def test_role_rejects_example_account_even_with_real_role_name(self):
+        with self.assertRaisesRegex(RuntimeError, "UIN"):
+            checks.role_name("qcs::cam::uin/100000000001:roleName/AGS-test")
 
     def test_commands_by_scenario(self):
         common = ["harness list", "model-provider list", "tool list", "deployment list"]
@@ -80,6 +87,7 @@ class CloudClientTests(PreflightTest):
             with self.assertRaisesRegex(RuntimeError, "DescribeSubnets") as ctx:
                 checks.cloud_call("vpc", "DescribeSubnets", "region", {}, ("id", "private-key", "private-token"))
         self.assertNotIn("private", str(ctx.exception))
+        self.assertIn("PREFLIGHT_SKIP_CLOUD_CHECKS=1", str(ctx.exception))
 
     def test_incomplete_read_wrapped_without_traceback(self):
         with patch.object(checks.request, "build_opener") as opener:
@@ -103,17 +111,17 @@ class CloudClientTests(PreflightTest):
             path.write_text("[Auth]\nSecret_ID = 'id'\nsecret_key = \"key#1\" # comment\ntoken = 'token'\n"
                             "[other]\ntoken = 'wrong'\n")
             for parser in (checks.tomllib, None):
-                with patch.object(checks, "tomllib", parser), patch.object(checks, "agr", return_value={
-                        "Loaded": True, "ConfigFile": str(path)}), patch.dict(os.environ, {}, clear=True):
-                    self.assertEqual(checks.credentials("r"), ("id", "key#1", "token"))
+                config = {"Loaded": True, "ConfigFile": str(path)}
+                with patch.object(checks, "tomllib", parser), patch.dict(os.environ, {}, clear=True):
+                    self.assertEqual(checks.credentials(config), ("id", "key#1", "token"))
                     os.environ.update({"TENCENTCLOUD_SECRET_ID": "env-id", "TENCENTCLOUD_SECRET_KEY": "env-key"})
-                    self.assertEqual(checks.credentials("r"), ("env-id", "env-key", "token"))
+                    self.assertEqual(checks.credentials(config), ("env-id", "env-key", "token"))
                     os.environ["TENCENTCLOUD_TOKEN"] = "env-token"
-                    self.assertEqual(checks.credentials("r"), ("env-id", "env-key", "env-token"))
+                    self.assertEqual(checks.credentials(config), ("env-id", "env-key", "env-token"))
 
     def test_missing_credentials_clean_skip(self):
         os.environ.update({"AGR_ROLE_ARN": "qcs::cam::uin/1:roleName/test", "AGR_REGION": "region"})
-        with patch.object(checks, "agr", return_value={"Loaded": False}), patch.object(checks, "cloud_call") as call:
+        with patch.object(checks, "agr", return_value=DEFAULT_CONFIG), patch.object(checks, "cloud_call") as call:
             checks.main("simple")
             call.assert_not_called()
         self.assertIn("Warning: Missing", self.err.getvalue())
@@ -131,8 +139,22 @@ class RoleTests(PreflightTest):
         with self.assertRaisesRegex(RuntimeError, "does not exist"):
             checks.check_role(Mock(side_effect=checks.CloudError("GetRole", "ResourceNotFound.Role")), "test", "simple")
 
+    def test_action_patterns_match_case_and_service(self):
+        for pattern in ("name/ags:Describe*", "ags:Describe*", "ags:*", "*"):
+            with self.subTest(pattern=pattern):
+                self.assertTrue(checks.covers({"action": ["sts:*", pattern]}, "ags:DescribeSession"))
+        self.assertTrue(checks.covers({"action": "name/sts:Assume*"}, "sts:AssumeRole"))
+        for pattern in ("name/ags:describe*", "name/ags:Create*", "sts:Describe*"):
+            self.assertFalse(checks.covers({"action": pattern}, "ags:DescribeSession"))
+
+    def test_malformed_trust_policy_is_reported_cleanly(self):
+        for doc in ("{bad json", None, {}, {"statement": [None]}, {"statement": None}):
+            with self.subTest(doc=doc), self.assertRaisesRegex(RuntimeError, "trust policy"):
+                checks.check_role(Mock(return_value={"RoleInfo": {"PolicyDocument": doc}}), "test", "simple")
+
     def test_bad_trust(self):
-        for field, value in (("principal", {"service": "other"}), ("effect", "deny"), ("action", ["sts:Other"])):
+        for field, value in (("principal", None), ("principal", "*"), ("principal", {"service": "other"}),
+                             ("effect", "deny"), ("action", ["sts:Other"])):
             with self.subTest(field=field), self.assertRaisesRegex(RuntimeError, "must allow ags.cloud.tencent.com"):
                 doc = {"statement": [{**self.trust, field: value}]}
                 checks.check_role(Mock(return_value={"RoleInfo": {"PolicyDocument": json.dumps(doc)}}), "test", "simple")
@@ -301,7 +323,7 @@ class MainWiringTests(PreflightTest):
 
     def test_preflight_flags_require_strict_one(self):
         creds = ("id", "key", "")
-        with patch.object(checks, "agr", return_value={"Items": []}), patch.object(checks, "credentials", return_value=creds), \
+        with patch.object(checks, "agr", return_value=DEFAULT_CONFIG), patch.object(checks, "credentials", return_value=creds), \
                 patch.object(checks, "check_role") as role, patch.object(checks, "check_network") as net:
             for value in ("0", "true", "yes"):
                 os.environ["PREFLIGHT_SKIP_CLOUD_CHECKS"] = value
@@ -317,10 +339,46 @@ class MainWiringTests(PreflightTest):
             role.assert_not_called()
             net.assert_not_called()
 
+    def test_direct_checks_sign_for_the_effective_cloud_hosts(self):
+        for suffix in ("internal.tencentcloudapi.com", "intl.tencentcloudapi.com", "tencentcloudapi.com"):
+            config = {"Values": {"cloud_endpoint": {"Value": "ags." + suffix}}}
+            env = {}
+            if suffix.startswith("internal."):
+                env["AGR_CLOUD_ENDPOINT"] = "ags." + suffix
+                config = DEFAULT_CONFIG
+            with self.subTest(suffix=suffix), patch.dict(os.environ, env), patch.object(checks, "agr", return_value=config), \
+                    patch.object(checks.request, "build_opener") as opener:
+                # Denied reads stop each service after its first request.
+                denied = b'{"Response":{"Error":{"Code":"UnauthorizedOperation"}}}'
+                opener.return_value.open.side_effect = [io.BytesIO(denied), io.BytesIO(denied)]
+                checks.main("simple")
+                requests = [call.args[0] for call in opener.return_value.open.call_args_list]
+                hosts = ["cam." + suffix, "vpc." + suffix]
+                self.assertEqual([req.full_url for req in requests], [f"https://{host}/" for host in hosts])
+                self.assertEqual([req.get_header("Host") for req in requests], hosts)
+
+    def test_unknown_endpoint_skips_direct_checks_but_runs_agr_probes(self):
+        for env, endpoint in (({"AGR_CLOUD_ENDPOINT": "proxy.test"}, "ags.tencentcloudapi.com"),
+                              ({}, "fake-tencentcloudapi.com"), ({}, "ags.tencentcloudapi.com.proxy.test")):
+            config = {"Values": {"cloud_endpoint": {"Value": endpoint}}}
+            with self.subTest(env=env, endpoint=endpoint), patch.dict(os.environ, env), \
+                    patch.object(checks, "agr", return_value=config) as agr, patch.object(checks, "cloud_call") as call:
+                checks.main("simple")
+                agr.assert_any_call("harness list --limit 1", "ap-chongqing")
+                call.assert_not_called()
+                self.assertIn("Skipping direct CAM and VPC checks", self.err.getvalue())
+
+    def test_config_lookup_failure_never_defaults_to_public_cloud(self):
+        with patch.object(checks, "check_caller"), patch.object(checks, "agr", side_effect=RuntimeError("invalid config")), \
+                patch.object(checks, "cloud_call") as call:
+            checks.main("simple")
+        call.assert_not_called()
+        self.assertIn("Skipping direct CAM and VPC checks", self.err.getvalue())
+
     def test_cam_and_vpc_region_wiring(self):
         regions = []
 
-        def cloud_call(service, action, region, params, creds):
+        def cloud_call(service, action, region, params, creds, suffix):
             regions.append((service, region))
             if service == "cam" and action == "GetRole":
                 return {"RoleInfo": {"RoleId": "1", "PolicyDocument": json.dumps({"statement": [{
@@ -337,7 +395,7 @@ class MainWiringTests(PreflightTest):
                 return {"TotalCount": 0}
             raise AssertionError((service, action))
 
-        with patch.object(checks, "agr", return_value={"Items": []}), patch.object(checks, "cloud_call", side_effect=cloud_call):
+        with patch.object(checks, "agr", return_value=DEFAULT_CONFIG), patch.object(checks, "cloud_call", side_effect=cloud_call):
             checks.main("simple")
         self.assertTrue(any(s == "cam" and r == "" for s, r in regions))
         self.assertTrue(any(s == "vpc" and r == "ap-chongqing" for s, r in regions))

@@ -17,7 +17,10 @@
 
 ## 1. 设置环境变量并创建 Harness
 
+在本场景目录中执行命令。若在 Cookbook 根目录执行过 `make preflight SCENARIO=revisions`，请先进入 `revisions` 再加载 `.env`：
+
 ```bash
+cd revisions
 set -a
 source ../.env
 set +a
@@ -58,20 +61,82 @@ echo "$HARNESS_TOOL_ID"
 
 ```bash
 probe_revision() {
-  local expected_marker=$1 reply instance_id
-  reply=$(agr harness prompt "$HARNESS_ID" --region "$AGR_REGION" -o json \
-    --jq '.Data | select(.StopReason == "end_turn") | .Reply' 'REVISION') || return 1
-  if [ "$reply" != "$expected_marker" ]; then
-    echo "Expected revision marker $expected_marker" >&2
+  local expected_marker=$1 output
+  output=$(python3 - "$expected_marker" <<'PY'
+import json, os, subprocess, sys
+
+expected = sys.argv[1]
+region = os.environ["AGR_REGION"]
+harness_id = os.environ["HARNESS_ID"]
+tool_id = os.environ["HARNESS_TOOL_ID"]
+
+def run(cmd):
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    return p.returncode, p.stdout, p.stderr
+
+def fail_env(code, stdout):
+    try:
+        env = json.loads(stdout)
+    except json.JSONDecodeError:
+        print(stdout or "agr returned non-JSON output", file=sys.stderr)
+        return 1
+    failure = env.get("Failure") or {}
+    for key in ("Code", "Message", "Hint"):
+        if failure.get(key):
+            print(f"Failure.{key}: {failure[key]}", file=sys.stderr)
     return 1
-  fi
-  instance_id=$(agr instance list --tool-id "$HARNESS_TOOL_ID" --region "$AGR_REGION" \
-    --all -o json --jq '[.Data.Items[] | select(.Status == "RUNNING")] | if length == 1 then .[0].InstanceId else empty end') || return 1
-  if [ -z "$instance_id" ]; then
-    echo 'Expected exactly one RUNNING instance for this harness' >&2
-    return 1
-  fi
-  printf '%s\n' "$instance_id"
+
+rc, out, err = run([
+    "agr", "harness", "prompt", harness_id,
+    "--region", region, "-o", "json", "REVISION",
+])
+if err:
+    sys.stderr.write(err)
+if rc != 0:
+    sys.exit(fail_env(rc, out))
+try:
+    env = json.loads(out)
+except json.JSONDecodeError:
+    print(out, file=sys.stderr)
+    sys.exit(1)
+if env.get("Status") != "success":
+    sys.exit(fail_env(1, out))
+data = env.get("Data") or {}
+stop = data.get("StopReason")
+reply = data.get("Reply")
+if stop != "end_turn":
+    print(f"StopReason: {stop!r}", file=sys.stderr)
+    if reply is not None:
+        print(f"Reply: {reply!r}", file=sys.stderr)
+    sys.exit(1)
+if reply != expected:
+    print(f"Expected revision marker {expected!r}, got {reply!r}", file=sys.stderr)
+    sys.exit(1)
+
+rc, out, err = run([
+    "agr", "instance", "list", "--tool-id", tool_id,
+    "--region", region, "--all", "-o", "json",
+])
+if err:
+    sys.stderr.write(err)
+if rc != 0:
+    sys.exit(fail_env(rc, out))
+try:
+    env = json.loads(out)
+except json.JSONDecodeError:
+    print(out, file=sys.stderr)
+    sys.exit(1)
+if env.get("Status") != "success":
+    sys.exit(fail_env(1, out))
+items = (env.get("Data") or {}).get("Items") or []
+running = [i for i in items if i.get("Status") == "RUNNING"]
+if len(running) != 1:
+    print("Expected exactly one RUNNING instance for this harness", file=sys.stderr)
+    sys.exit(1)
+print(running[0]["InstanceId"])
+PY
+) || return 1
+  printf '%s\n' "$output"
 }
 V1_INSTANCE_ID=$(probe_revision AGR_COOKBOOK_REV1) && printf '%s\n' "$V1_INSTANCE_ID"
 ```
@@ -125,7 +190,7 @@ agr harness update "$HARNESS_ID" --region "$AGR_REGION" --tags env=demo --tags t
 
 ## 3. 冻结并发布修订 2
 
-`revision create` 把当前草稿冻结成一个新修订；加 `--publish --wait` 会立即发布并等待结果。
+`revision create` 把当前草稿冻结成一个新修订；加 `--publish --wait` 会立即发布并等待结果。发布后短时间内，`probe_revision` 或 `endpoint --check` 可能因首个实例仍在启动而返回 `ACP_HTTP_ERROR`（`429` / `deployment_capacity_exhausted`），等待数秒后重试即可。若 `--wait` 返回 `WAIT_TIMEOUT`，用 `agr harness revision get` 查看修订：状态仍为 `PUBLISHING` 时继续执行 `agr harness revision publish ... --wait`；若为 `PUBLISH_FAILED`，读取 `Status reason`。
 
 ```bash
 agr harness revision create "$HARNESS_ID" --region "$AGR_REGION" --publish --wait
@@ -343,7 +408,8 @@ rm -f prompt.md
 | --- | --- |
 | `harness update` 或 `revision create` 返回 `ResourceInUse` | 同一个 Harness 有修订正在发布。用 `agr harness status` 等待 `PUBLISHING` 结束后再修改 |
 | `--wait` 返回 `WAIT_PREEMPTED` | 等待期间另一个修订先发布完成，当前修订变为 `SUPERSEDED`。用 `agr harness status` 确认线上修订，再决定是否重新发布 |
-| `--wait` 返回 `WAIT_TIMEOUT` | 本地等待超时，服务端仍在发布。按 `Hint` 继续等待，不要重复创建修订 |
+| `--wait` 返回 `WAIT_TIMEOUT` | 执行 `agr harness revision get` 查看修订。若仍为 `PUBLISHING`，重试 `agr harness revision publish ... --wait`；若为 `PUBLISH_FAILED`，读取 `Status reason`。服务端仍在发布时不要重复创建修订 |
+| 发布后 `probe_revision` 或 `endpoint --check` 返回 `ACP_HTTP_ERROR`（`429` / `deployment_capacity_exhausted`） | 首个实例可能仍在启动，等待数秒后重试 |
 | `model-provider update` 移除模型失败 | 该模型仍被某个 Harness 草稿选择。先用 `harness update --model` 去掉它 |
 | `model-provider delete` 返回 `ResourceInUse` | 仍有 Harness 或其保留的修订引用该提供方。先删除 Harness |
 | 新发布的提示词没有生效 | 请求仍落在发布前创建的实例上。按第 3 步删除旧实例后重试 |

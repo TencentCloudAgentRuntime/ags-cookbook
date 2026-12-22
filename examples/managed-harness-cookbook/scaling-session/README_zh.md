@@ -9,11 +9,11 @@
 | 配置 | 在哪里设置 | 之后如何修改 |
 | --- | --- | --- |
 | 引擎、模型、提示词、Skill、Plugin、MCP、Session Space | Harness 草稿 | `harness update` 后创建并发布修订 |
-| 角色、VPC 网络 | `harness create` 的初始化配置 | 不能通过 Harness 修改 |
-| 实例规格、存储挂载、日志 | `harness create` 的初始化配置 | 使用 `agr tool update` 修改底层 Tool |
-| 伸缩、空闲策略、会话亲和 | `harness create` 的初始化配置 | 使用 `agr deployment update` 修改底层 Deployment |
+| VPC 网络（`SubnetIds` / `SecurityGroupIds`）、`--role-arn`、会话亲和（`AffinityConfiguration`）、日志配置（`LogConfiguration`） | `harness create` 的初始化配置 | 创建后不可变，需新建 Harness |
+| 伸缩（`ScalingConfiguration`：最小/最大实例数与单实例并发）、空闲生命周期（`LifecycleConfiguration`：空闲超时与暂停/停止）、标签（`Tags`） | `harness create` 的初始化配置 | `agr deployment update`（`ModifyDeployment`） |
+| 描述、标签、自定义容器配置（`CustomConfiguration`：CPU/内存/存储/环境变量/安全上下文）、更新已有镜像挂载（`StorageMounts`） | `harness create` 的初始化配置 | `agr tool update`（`UpdateSandboxTool`） |
 
-初始化配置只在首次发布创建 Tool 和 Deployment 时使用。之后的发布只更新 Harness 管理的镜像、启动参数和受管环境变量，不会覆盖你通过 Tool 或 Deployment 命令所做的网络、挂载、伸缩等修改。
+初始化配置只在首次发布创建 Tool 和 Deployment 时使用。之后的发布只更新 Harness 管理的镜像、启动参数和受管环境变量，不会覆盖你在创建后通过 Tool 或 Deployment 命令直接调整的伸缩、空闲生命周期或标签等配置。
 
 省略初始化配置时使用以下默认值：
 

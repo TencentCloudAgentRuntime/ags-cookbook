@@ -25,6 +25,9 @@ RESOURCES = {
     "session-space": (["session", "space"], "SessionSpace", "SpaceId"),
     "credential-provider": (["credential", "provider"], None, "ProviderId"),
 }
+TRACKED_IDS = {field for _, _, field in RESOURCES.values()} | {
+    "ToolId", "DeploymentId", "CredentialProviderId", "CredentialSecrets",
+}
 STOPPABLE_INSTANCES = ("RUNNING", "PAUSED", "STOPPING_FAILED", "PAUSE_FAILED", "RESUME_FAILED", "FORK_FAILED", "FAILED")
 
 
@@ -44,14 +47,34 @@ def execute(region, args):
     return result.returncode, reply
 
 
+def failure_message(reply):
+    failure = reply.get("Failure") or {}
+    code = failure.get("Code") or "UNKNOWN"
+    parts = [code, failure.get("Message"), failure.get("Hint")]
+    if code == "PARTIAL_DELETE_FAILED":
+        parts.extend(reply.get("Warnings") or [])
+    return " ".join(str(part) for part in parts if part)
+
+
 def call(region, args, allow_missing=False):
     code, reply = execute(region, args)
     if allow_missing and missing(reply):
         return None
     if code or reply.get("Status") != "succeeded":
-        failure = reply.get("Failure") or {}
-        raise RuntimeError(f"agr failed: {failure.get('Code', 'UNKNOWN')}. {failure.get('Hint', '')}")
+        raise RuntimeError(f"agr failed: {failure_message(reply)}")
     return reply.get("Data") or {}
+
+
+def config_secret_id(path):
+    try:
+        import tomllib
+    except ImportError:  # Python 3.9 and 3.10
+        from check_prereqs import config_auth
+        return config_auth(path).get("secret_id")
+    with Path(path).open("rb") as stream:
+        config = tomllib.load(stream)
+    auth = next(value for key, value in config.items() if key.lower() == "auth")
+    return next(value for key, value in auth.items() if key.lower() == "secret_id")
 
 
 def current_settings(region):
@@ -61,20 +84,15 @@ def current_settings(region):
     if not isinstance(endpoint, str) or not endpoint.strip():
         raise RuntimeError("agr config show returned no cloud_endpoint; check the preview CLI configuration.")
     auth = values.get("secret_id", {})
-    if auth.get("Present") is not True:
+    source = (data.get("Auth") or {}).get("SecretIdSource") or auth.get("Source")
+    if auth.get("Present") is False or not source:
         raise RuntimeError("Configure the original Tencent Cloud credentials with agr before managing resources.")
-    # Viper's automatic environment lookup precedes the explicit environment binding.
-    secret_id = os.environ.get("AGR_AUTH.SECRET_ID") or os.environ.get("TENCENTCLOUD_SECRET_ID")
-    if not secret_id and auth.get("Source") == "config auth.secret_id" and data.get("Loaded"):
+    secret_id = None
+    if source in ("TENCENTCLOUD_SECRET_ID", "env"):
+        secret_id = os.environ.get("TENCENTCLOUD_SECRET_ID")
+    elif source in ("config auth.secret_id", "config") and data.get("Loaded"):
         try:
-            import tomllib
-        except ModuleNotFoundError:
-            raise RuntimeError("Use Python 3.11 or newer to read agr's credential ID from TOML, or export TENCENTCLOUD_SECRET_ID.") from None
-        try:
-            with Path(data["ConfigFile"]).open("rb") as stream:
-                config = tomllib.load(stream)
-            auth_table = next(value for key, value in config.items() if key.lower() == "auth")
-            secret_id = next(value for key, value in auth_table.items() if key.lower() == "secret_id")
+            secret_id = config_secret_id(data["ConfigFile"])
         except (AttributeError, KeyError, OSError, StopIteration, TypeError, ValueError):
             raise RuntimeError("Could not read the credential ID from agr's configuration file.") from None
     if not isinstance(secret_id, str) or not secret_id.strip():
@@ -161,9 +179,9 @@ def create(args, path, state):
     if state.get("Pending"):
         raise RuntimeError("A create result is unknown. Inspect the recorded name before creating more resources.")
     if any(flag.split("=", 1)[0] in ("--dry-run", "--jq", "-o", "--output", "--region", "--cloud-endpoint", "--config",
-                                   "--secret-id", "--secret-key", "--token")
+                                   "--secret-id", "--secret-key", "--token", "--generate-skeleton", "--help", "-h")
            or flag.startswith("-o") and not flag.startswith("--") for flag in args.flags):
-        raise RuntimeError("Use agr directly for dry-run. The helper supplies region, endpoint and JSON output; "
+        raise RuntimeError("Use agr directly for dry-run, skeletons or help. The helper supplies region, endpoint and JSON output; "
                            "configure the endpoint and credentials before creating resources.")
     endpoint, secret_id = current_settings(region)
     if state.get("CloudEndpoint", endpoint) != endpoint:
@@ -176,14 +194,21 @@ def create(args, path, state):
     state["CredentialFingerprint"] = fingerprint
     os.environ["AGR_CLOUD_ENDPOINT"] = endpoint
     os.environ["TENCENTCLOUD_SECRET_ID"] = secret_id
-    name = next((args.flags[index + 1] for index, flag in enumerate(args.flags[:-1]) if flag == "--name"),
-                "<inspect agr list>")
+    name = "<inspect agr list>"
+    for index, flag in enumerate(args.flags):
+        key, separator, value = flag.partition("=")
+        if key in ("--name", "-n"):
+            if separator:
+                name = value
+            elif index + 1 < len(args.flags):
+                name = args.flags[index + 1]
+            break
     state["Pending"] = {"Resource": args.resource, "Name": name}
     save(path, state)
     print(f"Creating {args.resource} in {region}...", file=sys.stderr)
     code, reply = execute(region, [*prefix, "create", *args.flags])
     data = reply.get("Data") or {}
-    resource = data.get(container, {}) if container else data
+    resource = (data.get(container) or {}) if container else data
     resource_id = resource.get(field)
     if args.resource == "harness" and not resource_id:
         resource_id = ((reply.get("Failure") or {}).get("Details") or {}).get("HarnessId")
@@ -197,8 +222,12 @@ def create(args, path, state):
         failure = reply.get("Failure") or {}
         if failure.get("Kind") in ("usage", "auth") and not resource_id:
             state.pop("Pending", None)
-            save(path, state)
-        raise RuntimeError(f"agr create failed: {failure.get('Code', 'UNKNOWN')}. {failure.get('Hint', '')}")
+            if any(state.get(key) for key in TRACKED_IDS):
+                save(path, state)
+            else:
+                path.unlink()
+                state.clear()
+        raise RuntimeError(f"agr create failed: {failure_message(reply)}")
     if not resource_id:
         raise RuntimeError(f"Create returned no {field}; inspect agr {' '.join(prefix)} list before trying again.")
     print(f"Saved {field}: {resource_id} in {path}", file=sys.stderr)
@@ -208,6 +237,10 @@ def create(args, path, state):
 def remove(region, args, get_args):
     if call(region, get_args, allow_missing=True) is None:
         return
+    delete_and_verify(region, args, get_args)
+
+
+def delete_and_verify(region, args, get_args):
     call(region, args, allow_missing=True)
     if call(region, get_args, allow_missing=True) is not None:
         raise RuntimeError("Deletion has not completed; keep the state file and retry cleanup.")
@@ -222,13 +255,12 @@ def remove_model_provider(region, model_provider_id):
         if missing(reply) or (not code and reply.get("Status") == "succeeded"):
             break
         failure = reply.get("Failure") or {}
-        err_code = failure.get("Code", "")
+        err_code = failure.get("Code") or ""
         if err_code == "ResourceInUse" or err_code.startswith("ResourceInUse."):
             if time.monotonic() < deadline:
                 time.sleep(2)
                 continue
-            raise RuntimeError(f"agr failed: {err_code}. {failure.get('Hint', '')}")
-        raise RuntimeError(f"agr failed: {err_code or 'UNKNOWN'}. {failure.get('Hint', '')}")
+        raise RuntimeError(f"agr failed: {failure_message(reply)}")
     if call(region, ["model-provider", "get", model_provider_id], allow_missing=True) is not None:
         raise RuntimeError("Deletion has not completed; keep the state file and retry cleanup.")
 
@@ -253,8 +285,8 @@ def cleanup(args, path, state):
     if state.get("DeploymentId"):
         d = state["DeploymentId"]
         remove(region, ["deployment", "delete", d, "--wait"], ["deployment", "get", d])
-    if state.get("ToolId"):
-        tool = state["ToolId"]
+    tool = state.get("ToolId")
+    if tool and call(region, ["tool", "get", tool], allow_missing=True) is not None:
         deadline = time.monotonic() + 180
         while True:
             items = call(region, ["instance", "list", "--tool-id", tool, "--all"])["Items"]
@@ -271,7 +303,7 @@ def cleanup(args, path, state):
             if time.monotonic() >= deadline:
                 raise RuntimeError("Instances are still changing state; retry cleanup after they settle.")
             time.sleep(3)
-        remove(region, ["tool", "delete", tool, "--yes", "--wait"], ["tool", "get", tool])
+        delete_and_verify(region, ["tool", "delete", tool, "--yes", "--wait"], ["tool", "get", tool])
     if state.get("ModelProviderId"):
         remove_model_provider(region, state["ModelProviderId"])
     if state.get("SpaceId"):

@@ -13,6 +13,7 @@ esac
 for command in agr python3; do
   command -v "$command" >/dev/null || { echo "Required command is missing: $command" >&2; exit 1; }
 done
+python3 "$(dirname "$0")/check_prereqs.py" --validate-role-arn
 for variable in AGR_REGION AGR_ROLE_ARN HARNESS_SUBNET_ID HARNESS_SECURITY_GROUP_ID TOKENHUB_API_KEY_ID HARNESS_NAME_SUFFIX; do
   value="${!variable:-}"
   if [[ -z "$value" || "$value" == *replace-me* || "$value" == your-name ]]; then
@@ -20,32 +21,39 @@ for variable in AGR_REGION AGR_ROLE_ARN HARNESS_SUBNET_ID HARNESS_SECURITY_GROUP
     exit 1
   fi
 done
-[[ "$HARNESS_NAME_SUFFIX" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ && "$HARNESS_NAME_SUFFIX" != *..* && "$HARNESS_NAME_SUFFIX" != *.lock ]] || {
-  echo 'HARNESS_NAME_SUFFIX must start and end with a lowercase letter or digit, use only lowercase letters, digits, hyphens or dots, must not contain ".." and must not end with ".lock".' >&2; exit 1;
+suffix_pattern='^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$'
+[[ ${#HARNESS_NAME_SUFFIX} -le 32 && "$HARNESS_NAME_SUFFIX" =~ $suffix_pattern && "$HARNESS_NAME_SUFFIX" != *.lock ]] || {
+  echo 'HARNESS_NAME_SUFFIX must be at most 32 characters and must not end in .lock. Use dot-separated segments of lowercase letters and digits with optional interior hyphens.' >&2; exit 1;
 }
 
-python3 "$(dirname "$0")/check_prereqs.py" --validate-role-arn
-agr version -o json | python3 -c '
+preview_hint='Install agr v1.0.0 or newer and run export AGR_UNSTABLE_PREVIEW=1 or set AGR_UNSTABLE_PREVIEW=1 in .env.'
+if ! agr version -o json 2>/dev/null | python3 -c '
 import json, sys
-value = json.load(sys.stdin)
-if value.get("Status") != "succeeded" or value.get("Data", {}).get("Channel") != "preview":
-    sys.exit("Install the preview CLI described in README.md.")
-'
-agr harness --help >/dev/null
-agr model-provider --help >/dev/null
-
-if [[ "$scenario" == brain-hands ]]; then
-  for schema in session.space.create credential.provider.create credential.secret.set apikey.create; do
-    agr schema "$schema" -o json >/dev/null || {
-      echo "brain-hands needs agr ${schema//./ }; install the preview CLI described in README.md." >&2; exit 1;
-    }
-  done
+try:
+    value = json.load(sys.stdin)
+    preview = value.get("Status") == "succeeded" and value.get("Data").get("Channel") == "preview"
+except (ValueError, AttributeError):
+    preview = False
+sys.exit(0 if preview else 1)
+'; then
+  echo "Could not confirm preview mode with agr version -o json. Check your agr configuration. $preview_hint" >&2
+  exit 1
 fi
 
-if [[ "$scenario" == connect ]]; then
-  agr schema harness.web -o json >/dev/null || {
-    echo 'connect needs agr harness web; install v0.9.0-preview.1 or a newer preview release as described in README.md.' >&2; exit 1;
+schemas=(harness.create model-provider.create)
+case "$scenario" in
+  connect) schemas+=(harness.web) ;;
+  scaling-session) schemas+=(session.space.create) ;;
+  tool-market) schemas+=(credential.provider.create credential.secret.set) ;;
+  brain-hands) schemas+=(session.space.create credential.provider.create credential.secret.set apikey.create) ;;
+esac
+for schema in "${schemas[@]}"; do
+  agr schema "$schema" -o json >/dev/null || {
+    echo "$scenario needs agr ${schema//./ }. $preview_hint" >&2; exit 1;
   }
+done
+
+if [[ "$scenario" == connect ]]; then
   command -v curl >/dev/null || { echo 'Required command is missing for connect: curl' >&2; exit 1; }
   if ! command -v node >/dev/null || ! command -v npx >/dev/null ||
      ! node -e 'process.exit(process.versions.node.split(".").map(Number).slice(0,2).reduce((v,n)=>v*100+n,0)>=2213 ? 0 : 1)'; then

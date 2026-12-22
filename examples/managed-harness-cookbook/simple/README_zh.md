@@ -177,7 +177,9 @@ agr harness revision get "$HARNESS_ID" 1 --region "$AGR_REGION"
 agr harness revision publish "$HARNESS_ID" 1 --region "$AGR_REGION" --wait
 ```
 
-子网 ID 错误或地域不匹配时，需要修正初始化参数并创建新的 Harness。`harness update` 无法修改已保存的初始化配置，因此重试这个修订仍会使用错误的值。请先删除失败的 Harness，并按第 7 步清理已记录的 Sandbox Tool。如果原因是 `ResourceInsufficient.HAVIPQuota`，也先按第 7 步清理，再换用 HAVIP 配额有余量的 VPC 或申请提高当前 VPC 的配额，之后重新创建 Harness。
+如果 `--wait` 返回 `WAIT_TIMEOUT`，服务端可能仍在发布。用 `agr harness revision get "$HARNESS_ID" 1 --region "$AGR_REGION"` 查看修订状态。若仍为 `PUBLISHING`，继续执行 `agr harness revision publish "$HARNESS_ID" 1 --region "$AGR_REGION" --wait` 等待；若为 `PUBLISH_FAILED`，读取 `Status reason` 并按上文处理。
+
+子网 ID 错误或地域不匹配时，需要修正初始化参数并创建新的 Harness。`harness update` 无法修改已保存的初始化配置，因此重试这个修订仍会使用错误的值。请先删除失败的 Harness，并按第 7 步清理已记录的 Sandbox Tool 和 Model Provider，然后从**第 3 步**（登记 Model Provider）重新开始，再创建 Harness。如果原因是 `ResourceInsufficient.HAVIPQuota`，也先按第 7 步清理，再换用 HAVIP 配额有余量的 VPC 或申请提高当前 VPC 的配额，然后从第 3 步重试。
 
 ## 5. 检查 ACP 入口
 
@@ -233,14 +235,16 @@ python3 ../scripts/resources.py cleanup simple --yes
 | 现象 | 原因与处理 |
 | --- | --- |
 | `--wait` 返回 `WAIT_FAILED` | 用 `harness revision get` 读取发布失败原因，按第 4 步处理。如果底层 Tool 已创建，再查询下面的事件 |
+| `--wait` 返回 `WAIT_TIMEOUT` | 执行 `agr harness revision get` 查看修订。若仍为 `PUBLISHING`，重试 `agr harness revision publish ... --wait`；若为 `PUBLISH_FAILED`，读取 `Status reason` |
+| 刚发布后出现 `ACP_HTTP_ERROR`（`429` / `deployment_capacity_exhausted`） | 首个实例可能仍在启动。等待数秒后重试 `endpoint --check` 或 `harness prompt` |
 | `endpoint --check` 持续返回 `ACP_UNAVAILABLE` | 实例可能仍在启动。如果多次重试仍失败，查询 Tool 事件中的启动失败原因 |
 
 底层 Tool 已创建时，可以查询 `SandboxStartFailed` 等近期运行事件：
 
 ```bash
 HARNESS_TOOL_ID=$(agr harness get "$HARNESS_ID" --region "$AGR_REGION" -o json \
-  --jq '.Data.Harness.ResourceInfo.ToolId') && export HARNESS_TOOL_ID &&
-agr event list --region "$AGR_REGION" \
+  --jq '.Data.Harness.ResourceInfo.ToolId // empty') && export HARNESS_TOOL_ID
+test -n "$HARNESS_TOOL_ID" && agr event list --region "$AGR_REGION" \
   --filters "[{\"Name\":\"ToolId\",\"Values\":[\"$HARNESS_TOOL_ID\"]}]"
 ```
 

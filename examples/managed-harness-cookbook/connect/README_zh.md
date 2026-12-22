@@ -16,7 +16,10 @@
 
 ## 1. 设置环境变量并创建 Harness
 
+若在 Cookbook 根目录执行过 `make preflight`，请先进入本场景目录，再加载 `../.env`：
+
 ```bash
+cd connect
 set -a
 source ../.env
 set +a
@@ -145,11 +148,15 @@ Zed 等编辑器通常把本地项目路径作为 `cwd`。下面的配置要求�
       "type": "custom",
       "command": "agr",
       "args": ["harness", "acp", "hns-replace-me", "--region", "ap-chongqing", "-o", "text"],
-      "env": {}
+      "env": {
+        "AGR_UNSTABLE_PREVIEW": "1"
+      }
     }
   }
 }
 ```
+
+自 `agr` `v1.0.0` 起各平台只分发单个 `agr` 可执行文件；请在编辑器环境中设置 `AGR_UNSTABLE_PREVIEW=1`，以便使用 `agr harness acp` 及其他托管 Harness 命令。
 
 其他编辑器的配置方式类似：命令为 `agr`，参数为 `harness acp <harness-id> --region <region> -o text`。编辑器会在需要时启动这个子进程。要回到之前会话所在的实例，在 `args` 末尾加上 `--affinity-id <affinity-id>`。
 
@@ -204,7 +211,7 @@ HARNESS_DEPLOYMENT_ID=$(python3 ../scripts/resources.py get connect DeploymentId
 
 agr api call AcquireDeploymentToken \
   --region "$AGR_REGION" \
-  --request '{"DeploymentId":"'$HARNESS_DEPLOYMENT_ID'"}' \
+  --request "{\"DeploymentId\":\"$HARNESS_DEPLOYMENT_ID\"}" \
   --output json
 ```
 
@@ -367,14 +374,14 @@ Harness 必须有 **PUBLISHED 的 DSH 修订**，且 Deployment 为 **ACTIVE**�
 agr harness web "$HARNESS_ID" --region "$AGR_REGION" -o text
 ```
 
-命令先获取短期 Deployment Token，再等待 **3080** 服务端口上的 HTTPS Webview 根路径返回 HTTP 200。ACP 仍使用 **8080** 端口和 `/acp`。准备和就绪探测共用 90 秒超时，可用 `--timeout 2m` 调整，或按 Ctrl+C 取消。启动期间遇到 HTTP 404、502 或 503 会重试，认证失败会立即返回。
+命令先获取短期 Deployment Token，再等待 **3080** 服务端口上的 HTTPS Webview 根路径返回 HTTP 200。ACP 仍使用 **8080** 端口和 `/acp`。准备和就绪探测共用 90 秒超时，可用 `--timeout 2m` 调整，或按 Ctrl+C 取消。启动期间遇到 HTTP 404、502 或 503 会重试；**首次打开时不会对 HTTP `429` 自动重试**。若在实例冷启动阶段出现 `ACP_HTTP_ERROR` 且错误为 `deployment_capacity_exhausted`，请等待数秒后重新运行命令或刷新浏览器。认证失败会立即返回。
 
 就绪探测可能启动实例。CLI 会将网关确认的亲和值带入浏览器 URL，请求在运行 CLI 的机器上启动浏览器，然后退出。`Browser launch requested: true` 表示已发出启动请求，页面由浏览器渲染。使用控制台无需本地代理，也无需保持 CLI 运行。
 
 页面打开后：
 
 1. 如果出现预览版说明，点击**继续**。
-2. 点击**选择工作区**，编辑路径为 `/workspace`，按 Enter 后点击**打开**。这是沙箱内的目录，本地文件不会自动上传。
+2. 点击**选择工作区**，再点**编辑路径**，输入 `/workspace`（或沙箱内的目标目录），按 Enter 后点击**打开**。本地文件不会自动上传。
 3. 模型选择器应显示已发布的 `hy3`，无需在页面中填写 TokenHub API Key。发送 `Reply only with WEB-OK.`，确认回复为 `WEB-OK`。
 
 只查看安全地址，不打开浏览器，也不获取 Token：
@@ -437,4 +444,6 @@ rm -f acp.env
 | `DEPLOYMENT_NOT_ACTIVE` | 用 `deployment get` 检查，等待 Deployment 进入 `ACTIVE` |
 | `WEB_READY_TIMEOUT` | Web 控制台未在时限内就绪。检查 Deployment 和实例状态，或调大 `--timeout` |
 | `WEB_READY_FAILED` | 就绪探测失败。检查返回的 HTTP 状态或网络连通性。如果是 HTTP 401 或 403，检查 Deployment 访问权限并获取新 Token |
+| 首次 `web` 打开或 `endpoint --check` 时出现 `ACP_HTTP_ERROR`、HTTP `429` / `deployment_capacity_exhausted` | 首个实例启动时部署容量可能短暂耗尽。`agr harness web` 在首次打开时不会自动重试 `429`；等待数秒后重试命令或刷新页面 |
+| 发布或打开控制台时出现 `WAIT_TIMEOUT` | 执行 `agr harness revision get`：若修订仍为 `PUBLISHING`，用 `agr harness revision publish "$HARNESS_ID" <revision> --region "$AGR_REGION" --wait` 继续等待；若为 `PUBLISH_FAILED`，查看 `Status reason`、修复问题后重试发布同一修订 |
 | `BROWSER_OPEN_FAILED` | CLI 无法在那台机器上启动浏览器。使用 `--no-open --show-token`，将 `AccessURL` 复制到浏览器打开 |

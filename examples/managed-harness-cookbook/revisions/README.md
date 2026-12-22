@@ -17,7 +17,10 @@ Sample output masks real values.
 
 ## 1. Set environment variables and create the harness
 
+Run commands from this scenario directory. If you ran `make preflight SCENARIO=revisions` in the cookbook root, change into `revisions` before loading `.env`:
+
 ```bash
+cd revisions
 set -a
 source ../.env
 set +a
@@ -58,20 +61,82 @@ Probe v1 with the fixed request `REVISION`. The check requires a completed turn 
 
 ```bash
 probe_revision() {
-  local expected_marker=$1 reply instance_id
-  reply=$(agr harness prompt "$HARNESS_ID" --region "$AGR_REGION" -o json \
-    --jq '.Data | select(.StopReason == "end_turn") | .Reply' 'REVISION') || return 1
-  if [ "$reply" != "$expected_marker" ]; then
-    echo "Expected revision marker $expected_marker" >&2
+  local expected_marker=$1 output
+  output=$(python3 - "$expected_marker" <<'PY'
+import json, os, subprocess, sys
+
+expected = sys.argv[1]
+region = os.environ["AGR_REGION"]
+harness_id = os.environ["HARNESS_ID"]
+tool_id = os.environ["HARNESS_TOOL_ID"]
+
+def run(cmd):
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    return p.returncode, p.stdout, p.stderr
+
+def fail_env(code, stdout):
+    try:
+        env = json.loads(stdout)
+    except json.JSONDecodeError:
+        print(stdout or "agr returned non-JSON output", file=sys.stderr)
+        return 1
+    failure = env.get("Failure") or {}
+    for key in ("Code", "Message", "Hint"):
+        if failure.get(key):
+            print(f"Failure.{key}: {failure[key]}", file=sys.stderr)
     return 1
-  fi
-  instance_id=$(agr instance list --tool-id "$HARNESS_TOOL_ID" --region "$AGR_REGION" \
-    --all -o json --jq '[.Data.Items[] | select(.Status == "RUNNING")] | if length == 1 then .[0].InstanceId else empty end') || return 1
-  if [ -z "$instance_id" ]; then
-    echo 'Expected exactly one RUNNING instance for this harness' >&2
-    return 1
-  fi
-  printf '%s\n' "$instance_id"
+
+rc, out, err = run([
+    "agr", "harness", "prompt", harness_id,
+    "--region", region, "-o", "json", "REVISION",
+])
+if err:
+    sys.stderr.write(err)
+if rc != 0:
+    sys.exit(fail_env(rc, out))
+try:
+    env = json.loads(out)
+except json.JSONDecodeError:
+    print(out, file=sys.stderr)
+    sys.exit(1)
+if env.get("Status") != "success":
+    sys.exit(fail_env(1, out))
+data = env.get("Data") or {}
+stop = data.get("StopReason")
+reply = data.get("Reply")
+if stop != "end_turn":
+    print(f"StopReason: {stop!r}", file=sys.stderr)
+    if reply is not None:
+        print(f"Reply: {reply!r}", file=sys.stderr)
+    sys.exit(1)
+if reply != expected:
+    print(f"Expected revision marker {expected!r}, got {reply!r}", file=sys.stderr)
+    sys.exit(1)
+
+rc, out, err = run([
+    "agr", "instance", "list", "--tool-id", tool_id,
+    "--region", region, "--all", "-o", "json",
+])
+if err:
+    sys.stderr.write(err)
+if rc != 0:
+    sys.exit(fail_env(rc, out))
+try:
+    env = json.loads(out)
+except json.JSONDecodeError:
+    print(out, file=sys.stderr)
+    sys.exit(1)
+if env.get("Status") != "success":
+    sys.exit(fail_env(1, out))
+items = (env.get("Data") or {}).get("Items") or []
+running = [i for i in items if i.get("Status") == "RUNNING"]
+if len(running) != 1:
+    print("Expected exactly one RUNNING instance for this harness", file=sys.stderr)
+    sys.exit(1)
+print(running[0]["InstanceId"])
+PY
+) || return 1
+  printf '%s\n' "$output"
 }
 V1_INSTANCE_ID=$(probe_revision AGR_COOKBOOK_REV1) && printf '%s\n' "$V1_INSTANCE_ID"
 ```
@@ -125,7 +190,7 @@ agr harness update "$HARNESS_ID" --region "$AGR_REGION" --tags env=demo --tags t
 
 ## 3. Freeze and publish revision 2
 
-`revision create` freezes the current draft into a new revision; `--publish --wait` publishes it immediately and waits for the outcome.
+`revision create` freezes the current draft into a new revision; `--publish --wait` publishes it immediately and waits for the outcome. Right after publish, `probe_revision` or `endpoint --check` may briefly return `ACP_HTTP_ERROR` with `429` or `deployment_capacity_exhausted` while the first instance starts; wait a few seconds and retry. If `--wait` returns `WAIT_TIMEOUT`, run `agr harness revision get` for the revision: continue with `agr harness revision publish ... --wait` while status is `PUBLISHING`, or read `Status reason` when status is `PUBLISH_FAILED`.
 
 ```bash
 agr harness revision create "$HARNESS_ID" --region "$AGR_REGION" --publish --wait
@@ -343,7 +408,8 @@ rm -f prompt.md
 | --- | --- |
 | `harness update` or `revision create` returns `ResourceInUse` | A revision of this harness is publishing. Wait with `agr harness status` until `PUBLISHING` ends |
 | `--wait` returns `WAIT_PREEMPTED` | Another revision finished publishing first, and this one became `SUPERSEDED`. Check the live revision with `agr harness status` before republishing |
-| `--wait` returns `WAIT_TIMEOUT` | The local wait timed out while the service is still publishing. Keep waiting as `Hint` suggests; do not create another revision |
+| `--wait` returns `WAIT_TIMEOUT` | Run `agr harness revision get` for the revision. If still `PUBLISHING`, retry `agr harness revision publish ... --wait`. If `PUBLISH_FAILED`, read `Status reason`. Do not create another revision while publishing continues |
+| `probe_revision` or `endpoint --check` returns `ACP_HTTP_ERROR` (`429`, `deployment_capacity_exhausted`) after publish | Wait a few seconds for the first instance to finish starting, then retry |
 | `model-provider update` fails to remove a model | A harness draft still selects that model. Remove it with `harness update --model` first |
 | `model-provider delete` returns `ResourceInUse` | A harness or one of its kept revisions still references the provider. Delete the harness first |
 | A newly published prompt has no effect | The request still lands on an instance created before the publish. Delete old instances as in step 3 and retry |

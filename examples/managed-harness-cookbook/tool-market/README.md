@@ -200,7 +200,7 @@ bash -c '
   printf "%s" "$github_pat" | agr credential secret set --region "$AGR_REGION" \
     --credential-provider-id "$GITHUB_CREDENTIAL_PROVIDER_ID" \
     --user-id harness-market --scope github \
-    --from-stdin
+    --from-stdin --overwrite-allowed
 '
 ```
 
@@ -213,10 +213,24 @@ agr harness update "$HARNESS_ID" --region "$AGR_REGION" \
   --mcp "deepwiki=$DEEPWIKI_REF" \
   --mcp "github=$GITHUB_REF" \
   --mcp-credential "github=$GITHUB_CREDENTIAL_PROVIDER_ID/harness-market/github" \
-  --mcp-header 'github:Authorization=Bearer ${credential}'
+  --mcp-header 'github:Authorization=Bearer ${credential}' \
+  --mcp-header 'github:X-MCP-Tools=get_file_contents,list_commits,list_branches,issue_read'
 
 agr harness revision diff "$HARNESS_ID" live draft --region "$AGR_REGION"
 agr harness revision create "$HARNESS_ID" --region "$AGR_REGION" --publish --wait
+```
+
+With `pi@1.3.0` and the official GitHub MCP server, `X-MCP-Tools` scopes the exposed toolset so the model sees a compact, least-privilege list instead of every GitHub MCP tool.
+
+Publishing revision 3 still leaves revision-2 instances running until you delete them. Remove those instances before verifying GitHub on the new revision:
+
+```bash
+agr instance list --tool-id "$HARNESS_TOOL_ID" --region "$AGR_REGION"
+export HARNESS_INSTANCE_ID='replace-with-rev2-instance-id'
+agr instance delete "$HARNESS_INSTANCE_ID" --region "$AGR_REGION" --yes --wait
+
+agr harness prompt "$HARNESS_ID" --region "$AGR_REGION" \
+  'Use the github MCP server to list branches on facebook/react and reply with only the branch count as a number.'
 ```
 
 Keep `${credential}` inside single quotes so the shell does not expand it. When an instance calls the MCP server, the platform reads the secret and replaces `${credential}`; the secret is never written to the harness or its revisions.
@@ -287,3 +301,4 @@ python3 ../scripts/resources.py cleanup tool-market --yes
 | Publish fails with `Skill preparation failed` | The Skill version is unreadable or has the same name as another Skill. Edit the draft and create a new revision |
 | An instance rejects an MCP name at startup | A name with `.` or similar characters was written through `--mcp-servers`. Use `--mcp`, with only letters, digits, `_`, and `-` |
 | The MCP server returns 401 | The token is invalid, or the user-id/scope of `--mcp-credential` differ from those used with `credential secret set` |
+| `credential secret set` rejects an existing secret after you fix a mistyped token | Add `--overwrite-allowed` so the updated secret replaces the previous value |

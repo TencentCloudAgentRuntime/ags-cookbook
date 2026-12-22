@@ -19,14 +19,21 @@ A configuration change always follows **edit the draft (`update`) → freeze a r
 
 ## Prerequisites
 
-- `agr` from the **preview channel** (`v0.9.0-preview.1` or newer, which includes the managed harness commands from [CLI PR #171](https://github.com/TencentCloudAgentRuntime/ags-cli/pull/171)), with credentials initialized. Older preview builds do not include these commands. Install a preview release with the one-line installer or download binaries from [GitHub Releases](https://github.com/TencentCloudAgentRuntime/ags-cli/releases):
+- **`agr` `v1.0.0` or newer** with credentials initialized. Managed harness commands (`harness`, `model-provider`, and related APIs) require **runtime preview** to be enabled (see below). Install with the one-line installer, [Homebrew](https://brew.sh), or Go:
 
   ```bash
-  curl -fsSL https://dl.tencentags.com/agr-cli/latest/install.sh | VERSION=v0.9.0-preview.1 sh
-  # GitHub Releases mirror:
-  # curl -fsSL https://github.com/TencentCloudAgentRuntime/ags-cli/releases/latest/download/install.sh | AGR_DOWNLOAD_MIRROR=github VERSION=v0.9.0-preview.1 sh
+  curl -fsSL https://dl.tencentags.com/agr-cli/latest/install.sh | VERSION=v1.0.0 sh
+  # Homebrew:
+  # brew install TencentCloudAgentRuntime/tap/agr-cli
+  # Go 1.25 or newer:
+  # go install github.com/TencentCloudAgentRuntime/ags-cli/cmd/agr@v1.0.0
+  ```
 
-  agr version   # channel: preview
+  Starting with `v1.0.0`, each platform ships a **single `agr` binary** that runs in **stable** mode by default. Enable preview commands by setting **`AGR_UNSTABLE_PREVIEW=1`** in the shell (or keep it in `.env` and `source .env` before running `agr`):
+
+  ```bash
+  export AGR_UNSTABLE_PREVIEW=1
+  agr version -o json --jq '.Data.Channel'   # expect "preview"
   agr harness --help
   agr harness web --help
   agr model-provider --help
@@ -34,11 +41,7 @@ A configuration change always follows **edit the draft (`update`) → freeze a r
   agr doctor
   ```
 
-  Or install from source with Go 1.25 or newer (`-tags=preview` is required; otherwise `go install` builds the stable channel without these commands):
-
-  ```bash
-  go install -tags=preview 'github.com/TencentCloudAgentRuntime/ags-cli/cmd/agr@v0.9.0-preview.1'
-  ```
+  While preview is enabled, text-mode commands print a `[PREVIEW]` notice on stderr; JSON envelopes set `Meta.Channel` to `"preview"`.
 
 - A **VPC subnet and security group** in the target region. Managed harnesses support VPC networking only. Instances need outbound access to model services, Registry, and MCP servers, so make sure the VPC has a NAT gateway or another public egress. Creating the underlying Sandbox Tool can consume a high-availability virtual IP (HAVIP) from the per-VPC quota. Prefer a dedicated or idle VPC. After each scenario, run `make cleanup SCENARIO=<scenario>` or `python3 scripts/resources.py cleanup <scenario> --yes` to release network resources held by the Tool. If publishing fails, check HAVIP usage in the VPC console.
 - The **ApiKeyId of a TokenHub API key** (for example `ak-...`). A model provider stores only the ApiKeyId; Harness, ModelProvider, and their revisions do not contain the key value. At publish time, the platform reads the key and writes it as a literal in the underlying Sandbox Tool's `NetworkPolicy` header-injection rules. Anyone with permission to describe that Tool can read the key, so treat Tool read access as access to the key.
@@ -86,11 +89,11 @@ Then check the scenario you want to run:
 make preflight SCENARIO=simple
 ```
 
-Preflight checks required values, the preview CLI commands and `agr doctor`. `connect` also checks that the CLI includes `harness web` and requires `curl`. Missing `npx` or Node.js 22.13 or newer produces a warning: only the optional acpx example needs them, so you can continue with the other connection methods. Preflight creates no cloud resources. If it fails, fix the reported problem before continuing.
+Preflight checks required values, that **`AGR_UNSTABLE_PREVIEW=1`** is set and `agr version -o json` reports **`Data.Channel` `"preview"`**, the managed harness CLI commands, scenario-specific `agr schema` probes (`session.space.create` for `scaling-session` and `brain-hands`; `credential.provider.create` and `credential.secret.set` for `tool-market` and `brain-hands`; `apikey.create` for `brain-hands`), and `agr doctor`. It also runs CAM and VPC checks via `scripts/check_prereqs.py` (see below). `connect` additionally checks that the CLI includes `harness web` and requires `curl`. Missing `npx` or Node.js 22.13 or newer produces a warning: only the optional acpx example needs them, so you can continue with the other connection methods. Preflight creates no cloud resources. If it fails, fix the reported problem before continuing.
 
 `scripts/check_prereqs.py` validates the `AGR_ROLE_ARN` format, probes the caller's AGS read permissions for the scenario, and checks runtime role existence, trust and attached policies, subnet IP availability, security group existence and VPC HAVIP quota. Read probes cannot verify write access. If the caller lacks `cam:GetRole`, `cam:ListAttachedRolePolicies`, `cam:GetPolicy`, or `vpc:Describe*` permissions, preflight warns which checks require manual verification. Set `PREFLIGHT_ALLOW_FULL_HAVIP=1` only when intentionally reusing an existing gateway in a VPC at quota. `PREFLIGHT_SKIP_CLOUD_CHECKS=1` skips direct CAM and VPC checks while retaining the AGS read probes.
 
-The creation helper returns the ID to the shell and records it for later steps. If a wait fails after the service returns an ID, the ID is kept for cleanup. To recover a variable in a new terminal with the same preview CLI on `PATH`:
+The creation helper returns the ID to the shell and records it for later steps. If a wait fails after the service returns an ID, the ID is kept for cleanup. To recover a variable in a new terminal with `AGR_UNSTABLE_PREVIEW=1` set and the same `agr` on `PATH`:
 
 ```bash
 set -a

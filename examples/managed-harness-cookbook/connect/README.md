@@ -16,7 +16,10 @@ Sample output masks real values.
 
 ## 1. Set environment variables and create the harness
 
+If you ran `make preflight` from the cookbook root, change into this scenario directory first so `../.env` resolves correctly:
+
 ```bash
+cd connect
 set -a
 source ../.env
 set +a
@@ -145,11 +148,15 @@ Once that directory requirement is met, add a custom ACP agent to Zed's `setting
       "type": "custom",
       "command": "agr",
       "args": ["harness", "acp", "hns-replace-me", "--region", "ap-chongqing", "-o", "text"],
-      "env": {}
+      "env": {
+        "AGR_UNSTABLE_PREVIEW": "1"
+      }
     }
   }
 }
 ```
+
+Starting with `agr` `v1.0.0`, each platform ships a single `agr` binary; set `AGR_UNSTABLE_PREVIEW=1` in the editor environment so `agr harness acp` and the other managed harness commands are available.
 
 Other editors use the same command `agr` with the arguments `harness acp <harness-id> --region <region> -o text`. The editor starts the subprocess when needed. To return to the instance of an earlier session, append `--affinity-id <affinity-id>` to `args`.
 
@@ -204,7 +211,7 @@ HARNESS_DEPLOYMENT_ID=$(python3 ../scripts/resources.py get connect DeploymentId
 
 agr api call AcquireDeploymentToken \
   --region "$AGR_REGION" \
-  --request '{"DeploymentId":"'$HARNESS_DEPLOYMENT_ID'"}' \
+  --request "{\"DeploymentId\":\"$HARNESS_DEPLOYMENT_ID\"}" \
   --output json
 ```
 
@@ -367,14 +374,14 @@ On a machine with a browser:
 agr harness web "$HARNESS_ID" --region "$AGR_REGION" -o text
 ```
 
-The command acquires a short-lived Deployment token and waits for HTTP 200 on the HTTPS Webview root on service port **3080**. ACP still uses port **8080** and `/acp`. Preparation and readiness share a 90-second deadline. Use `--timeout 2m` to adjust it or Ctrl+C to cancel. The command retries startup HTTP 404, 502, and 503. Authentication errors fail immediately.
+The command acquires a short-lived Deployment token and waits for HTTP 200 on the HTTPS Webview root on service port **3080**. ACP still uses port **8080** and `/acp`. Preparation and readiness share a 90-second deadline. Use `--timeout 2m` to adjust it or Ctrl+C to cancel. The command retries startup HTTP 404, 502, and 503, but it does **not** automatically retry HTTP `429` during the initial open. If you see `ACP_HTTP_ERROR` with `deployment_capacity_exhausted` while an instance is still cold-starting, wait a few seconds and run the command again or refresh the browser. Authentication errors fail immediately.
 
 The readiness probe may start an instance. The CLI carries the gateway's confirmed affinity into the browser URL and requests a browser launch on the machine running the CLI, then exits. `Browser launch requested: true` confirms that request. Page rendering happens in the browser. The console needs no local proxy or persistent CLI process.
 
 Once the page opens:
 
 1. If the preview notice appears, choose **Continue**.
-2. Choose **Select workspace**, edit the path to `/workspace`, press Enter, then choose **Open**. This is a directory inside the sandbox; local files are not uploaded automatically.
+2. Choose **Choose workspace**, then **Edit path**, enter `/workspace` (or the target directory inside the sandbox), press Enter, then choose **Open**. Local files are not uploaded automatically.
 3. The model selector should show the published `hy3` model. You do not need to enter a TokenHub API key in the page. Send `Reply only with WEB-OK.` and confirm the reply is `WEB-OK`.
 
 To inspect the safe URL without opening a browser or acquiring a token:
@@ -437,4 +444,6 @@ rm -f acp.env
 | `DEPLOYMENT_NOT_ACTIVE` | Check `deployment get` and wait for the Deployment to become `ACTIVE` |
 | `WEB_READY_TIMEOUT` | The Web console did not become ready before the deadline. Check Deployment and instance health or raise `--timeout` |
 | `WEB_READY_FAILED` | The readiness probe failed. Check the reported HTTP status or network access. For HTTP 401 or 403, check Deployment access permissions and request a fresh token |
+| `ACP_HTTP_ERROR` with HTTP `429` / `deployment_capacity_exhausted` on the first `web` open or `endpoint --check` | Deployment capacity is briefly exhausted while the first instance starts. `agr harness web` does not auto-retry `429` on the initial open; wait a few seconds and retry the command or refresh the page |
+| `WAIT_TIMEOUT` while publishing or opening the console | Read `agr harness revision get`; if the revision is still `PUBLISHING`, wait with `agr harness revision publish "$HARNESS_ID" <revision> --region "$AGR_REGION" --wait`. If it is `PUBLISH_FAILED`, read `Status reason`, fix the issue, and retry publishing the same revision |
 | `BROWSER_OPEN_FAILED` | The CLI could not start a browser on that machine. Use `--no-open --show-token` and copy `AccessURL` to your browser |

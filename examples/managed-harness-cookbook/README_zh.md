@@ -19,14 +19,21 @@
 
 ## 前置条件
 
-- 已安装 **preview 通道**的 `agr`（`v0.9.0-preview.1` 或更新版本，已包含 [CLI PR #171](https://github.com/TencentCloudAgentRuntime/ags-cli/pull/171) 中的托管 Harness 命令），并完成凭证初始化。较旧的 preview 构建不包含这些命令。可通过一键安装脚本安装，或从 [GitHub Releases](https://github.com/TencentCloudAgentRuntime/ags-cli/releases) 下载：
+- 已安装 **`agr` `v1.0.0` 或更新版本**，并完成凭证初始化。托管 Harness 命令（`harness`、`model-provider` 等）需要开启**运行时 preview**（见下文）。可通过一键安装脚本、[Homebrew](https://brew.sh) 或 Go 安装：
 
   ```bash
-  curl -fsSL https://dl.tencentags.com/agr-cli/latest/install.sh | VERSION=v0.9.0-preview.1 sh
-  # 使用 GitHub Releases 镜像源：
-  # curl -fsSL https://github.com/TencentCloudAgentRuntime/ags-cli/releases/latest/download/install.sh | AGR_DOWNLOAD_MIRROR=github VERSION=v0.9.0-preview.1 sh
+  curl -fsSL https://dl.tencentags.com/agr-cli/latest/install.sh | VERSION=v1.0.0 sh
+  # Homebrew：
+  # brew install TencentCloudAgentRuntime/tap/agr-cli
+  # Go 1.25 或更新版本：
+  # go install github.com/TencentCloudAgentRuntime/ags-cli/cmd/agr@v1.0.0
+  ```
 
-  agr version   # channel: preview
+  自 `v1.0.0` 起，各平台只分发**单个 `agr` 可执行文件**，默认以 **stable** 模式启动。设置 **`AGR_UNSTABLE_PREVIEW=1`** 后才会启用 preview 命令（也可写在 `.env` 中，执行 `source .env` 后再运行 `agr`）：
+
+  ```bash
+  export AGR_UNSTABLE_PREVIEW=1
+  agr version -o json --jq '.Data.Channel'   # 应为 "preview"
   agr harness --help
   agr harness web --help
   agr model-provider --help
@@ -34,11 +41,7 @@
   agr doctor
   ```
 
-  也可以使用 Go 1.25 或更新版本从源码安装（必须带 `-tags=preview`，否则安装的是不包含这些命令的 stable 版本）：
-
-  ```bash
-  go install -tags=preview 'github.com/TencentCloudAgentRuntime/ags-cli/cmd/agr@v0.9.0-preview.1'
-  ```
+  启用 preview 期间，文本模式命令会在 stderr 打印 `[PREVIEW]` 提示；JSON 信封中 `Meta.Channel` 为 `"preview"`。
 
 - 在目标地域准备一个 **VPC 子网和安全组**。托管 Harness 只支持 VPC 网络；实例访问模型服务、Registry 和 MCP 需要出网能力，请确认子网所在 VPC 已配置 NAT 网关或其他公网出口。创建底层 Sandbox Tool 时可能需要分配高可用虚拟 IP（HAVIP），配额按 VPC 计算。优先选择专用或空闲 VPC。场景结束后执行 `make cleanup SCENARIO=<scenario>` 或 `python3 scripts/resources.py cleanup <scenario> --yes`，释放底层 Tool 占用的网络资源。发布失败时，请在 VPC 控制台核对 HAVIP 用量。
 - 一个 **TokenHub API Key 的 ApiKeyId**（形如 `ak-...`）。Model Provider 只保存 ApiKeyId；Harness、ModelProvider 及其修订不包含密钥值。平台在发布时读取密钥，并将其作为字面值写入底层 Sandbox Tool 的 `NetworkPolicy` 请求头注入规则。有权查询该 Tool 的身份可以读取密钥，因此 Tool 的读取权限也意味着对该密钥的访问权限。
@@ -86,11 +89,11 @@ make setup
 make preflight SCENARIO=simple
 ```
 
-预检会检查必填配置、preview CLI 命令并运行 `agr doctor`。`connect` 还会检查 CLI 是否包含 `harness web`，并要求安装 `curl`。缺少 `npx` 或 Node.js 22.13 及更新版本时只会警告：只有可选的 acpx 示例需要它们，仍可继续使用其他接入方式。预检不会创建云资源。如果预检失败，先修复提示的问题，再继续后续步骤。
+预检会检查必填配置、**`AGR_UNSTABLE_PREVIEW=1` 是否已设置**且 `agr version -o json` 的 **`Data.Channel` 为 `"preview"`**、托管 Harness 相关 CLI 命令、按场景的 `agr schema` 探测（`scaling-session` 与 `brain-hands` 需要 `session.space.create`；`tool-market` 与 `brain-hands` 需要 `credential.provider.create` 与 `credential.secret.set`；`brain-hands` 需要 `apikey.create`），并运行 `agr doctor`；还会通过 `scripts/check_prereqs.py` 执行 CAM 与 VPC 检查（见下文）。`connect` 额外检查 CLI 是否包含 `harness web`，并要求安装 `curl`。缺少 `npx` 或 Node.js 22.13 及更新版本时只会警告：只有可选的 acpx 示例需要它们，仍可继续使用其他接入方式。预检不会创建云资源。如果预检失败，先修复提示的问题，再继续后续步骤。
 
 `scripts/check_prereqs.py` 会验证 `AGR_ROLE_ARN` 格式，按场景探测调用者的 AGS 读取权限，并检查运行时角色是否存在、信任策略与绑定策略、子网剩余 IP、安全组和 VPC 的 HAVIP 配额。只读探测无法验证写权限。缺少 `cam:GetRole`、`cam:ListAttachedRolePolicies`、`cam:GetPolicy` 或 `vpc:Describe*` 权限时，预检会提示手动核验相应项目。仅当确认可复用该 VPC 的现有网关时，才设置 `PREFLIGHT_ALLOW_FULL_HAVIP=1` 以允许配额已满的 VPC 通过检查。`PREFLIGHT_SKIP_CLOUD_CHECKS=1` 可跳过直接调用 CAM 和 VPC API 的检查，仍会运行 AGS 读取探测。
 
-创建脚本会输出 ID，供 shell 变量接收，并将其保存，供后续步骤使用。如果等待失败前服务已返回 ID，这个 ID 也会保留用于清理。在新终端中将同一个 preview CLI 加入 `PATH` 后，可以这样恢复变量：
+创建脚本会输出 ID，供 shell 变量接收，并将其保存，供后续步骤使用。如果等待失败前服务已返回 ID，这个 ID 也会保留用于清理。在新终端中设置好 `AGR_UNSTABLE_PREVIEW=1` 并将 `agr` 加入 `PATH` 后，可以这样恢复变量：
 
 ```bash
 set -a
