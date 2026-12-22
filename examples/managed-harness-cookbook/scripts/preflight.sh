@@ -26,7 +26,7 @@ suffix_pattern='^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*
   echo 'HARNESS_NAME_SUFFIX must be at most 32 characters and must not end in .lock. Use dot-separated segments of lowercase letters and digits with optional interior hyphens.' >&2; exit 1;
 }
 
-preview_hint='Install agr v1.0.0 or newer and run export AGR_UNSTABLE_PREVIEW=1 or set AGR_UNSTABLE_PREVIEW=1 in .env.'
+preview_hint='Install agr v0.9.0 or newer and run export AGR_UNSTABLE_PREVIEW=1 or set AGR_UNSTABLE_PREVIEW=1 in .env.'
 if ! agr version -o json 2>/dev/null | python3 -c '
 import json, sys
 try:

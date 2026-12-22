@@ -34,7 +34,7 @@ flowchart LR
 
 本场景同时使用 TokenHub、Tool Market 和 Session Space。请核对[公共 CAM 权限表](../README_zh.md#cam-权限参考)。创建资源前，`preflight.sh` 会检查权限和 VPC 的 HAVIP 配额。
 
-- **`agr` `v1.0.0` 或更新版本，且已启用 `AGR_UNSTABLE_PREVIEW=1`**（自 `v1.0.0` 起每个平台仅一个二进制；可执行 `export AGR_UNSTABLE_PREVIEW=1`，或通过 `set -a; source ../.env; set +a` 加载 `../.env`——安装方式见公共[前置条件](../README_zh.md#前置条件)）。
+- **`agr` `v0.9.0` 或更新版本，且已启用 `AGR_UNSTABLE_PREVIEW=1`**（自 `v0.9.0` 起每个平台仅一个二进制；可执行 `export AGR_UNSTABLE_PREVIEW=1`，或通过 `set -a; source ../.env; set +a` 加载 `../.env`——安装方式见公共[前置条件](../README_zh.md#前置条件)）。
 
 除公共 `.env` 之外，本场景还需要以下凭据：
 
@@ -68,7 +68,7 @@ export SESSION_SPACE_NAME="harness-bh-$HARNESS_NAME_SUFFIX" &&
 export GITHUB_OWNER='replace-with-your-github-user'
 ```
 
-预检会校验公共配置、确认已设置 `AGR_UNSTABLE_PREVIEW=1` 且 `agr` `v1.0.0` 或更新版本提供托管 Harness 命令，并运行 `agr doctor`。它不会创建云资源，最后输出 `Preflight passed: brain-hands (ap-shanghai).`
+预检会校验公共配置、确认已设置 `AGR_UNSTABLE_PREVIEW=1` 且 `agr` `v0.9.0` 或更新版本提供托管 Harness 命令，并运行 `agr doctor`。它不会创建云资源，最后输出 `Preflight passed: brain-hands (ap-shanghai).`
 
 如果手头还没有已保存的 `ap-guangzhou` 明文 AGS API Key，请**先**（已从 `.env` 加载 `HARNESS_NAME_SUFFIX`）为本教程单独创建密钥，再创建 Session Space，这样若出现 `LimitExceeded.APIKeyQuota`，不会在 `.state/brain-hands.json` 里留下已记录的 `SpaceId`：
 

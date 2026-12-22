@@ -156,7 +156,7 @@ Zed 等编辑器通常把本地项目路径作为 `cwd`。下面的配置要求�
 }
 ```
 
-自 `agr` `v1.0.0` 起各平台只分发单个 `agr` 可执行文件；请在编辑器环境中设置 `AGR_UNSTABLE_PREVIEW=1`，以便使用 `agr harness acp` 及其他托管 Harness 命令。
+自 `agr` `v0.9.0` 起各平台只分发单个 `agr` 可执行文件；请在编辑器环境中设置 `AGR_UNSTABLE_PREVIEW=1`，以便使用 `agr harness acp` 及其他托管 Harness 命令。
 
 其他编辑器的配置方式类似：命令为 `agr`，参数为 `harness acp <harness-id> --region <region> -o text`。编辑器会在需要时启动这个子进程。要回到之前会话所在的实例，在 `args` 末尾加上 `--affinity-id <affinity-id>`。
 

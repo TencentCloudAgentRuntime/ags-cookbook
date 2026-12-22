@@ -156,7 +156,7 @@ Once that directory requirement is met, add a custom ACP agent to Zed's `setting
 }
 ```
 
-Starting with `agr` `v1.0.0`, each platform ships a single `agr` binary; set `AGR_UNSTABLE_PREVIEW=1` in the editor environment so `agr harness acp` and the other managed harness commands are available.
+Starting with `agr` `v0.9.0`, each platform ships a single `agr` binary; set `AGR_UNSTABLE_PREVIEW=1` in the editor environment so `agr harness acp` and the other managed harness commands are available.
 
 Other editors use the same command `agr` with the arguments `harness acp <harness-id> --region <region> -o text`. The editor starts the subprocess when needed. To return to the instance of an earlier session, append `--affinity-id <affinity-id>` to `args`.
 

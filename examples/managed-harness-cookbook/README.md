@@ -19,17 +19,17 @@ A configuration change always follows **edit the draft (`update`) → freeze a r
 
 ## Prerequisites
 
-- **`agr` `v1.0.0` or newer** with credentials initialized. Managed harness commands (`harness`, `model-provider`, and related APIs) require **runtime preview** to be enabled (see below). Install with the one-line installer, [Homebrew](https://brew.sh), or Go:
+- **`agr` `v0.9.0` or newer** with credentials initialized. Managed harness commands (`harness`, `model-provider`, and related APIs) require **runtime preview** to be enabled (see below). Install with the one-line installer, [Homebrew](https://brew.sh), or Go:
 
   ```bash
-  curl -fsSL https://dl.tencentags.com/agr-cli/latest/install.sh | VERSION=v1.0.0 sh
+  curl -fsSL https://dl.tencentags.com/agr-cli/latest/install.sh | VERSION=v0.9.0 sh
   # Homebrew:
   # brew install TencentCloudAgentRuntime/tap/agr-cli
   # Go 1.25 or newer:
-  # go install github.com/TencentCloudAgentRuntime/ags-cli/cmd/agr@v1.0.0
+  # go install github.com/TencentCloudAgentRuntime/ags-cli/cmd/agr@v0.9.0
   ```
 
-  Starting with `v1.0.0`, each platform ships a **single `agr` binary** that runs in **stable** mode by default. To enable preview commands, export **`AGR_UNSTABLE_PREVIEW=1`** in your shell. If you set it in `.env`, run `set -a; source .env; set +a` in Bash or Zsh to export all settings before running `agr`.
+  Starting with `v0.9.0`, each platform ships a **single `agr` binary** that runs in **stable** mode by default. To enable preview commands, export **`AGR_UNSTABLE_PREVIEW=1`** in your shell. If you set it in `.env`, run `set -a; source .env; set +a` in Bash or Zsh to export all settings before running `agr`.
 
   ```bash
   export AGR_UNSTABLE_PREVIEW=1

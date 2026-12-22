@@ -34,7 +34,7 @@ The two regions are intentional: the Brain harness lives in `ap-shanghai` alongs
 
 This scenario uses TokenHub, Tool Market and Session Space together. Review the [shared CAM permissions reference](../README.md#cam-permissions-reference). Before resource creation, `preflight.sh` checks permissions and the VPC HAVIP quota.
 
-- **`agr` `v1.0.0` or newer with `AGR_UNSTABLE_PREVIEW=1` enabled** (one binary per platform starting in `v1.0.0`; run `export AGR_UNSTABLE_PREVIEW=1` or load `../.env` with `set -a; source ../.env; set +a` — see the shared [Prerequisites](../README.md#prerequisites) for installation).
+- **`agr` `v0.9.0` or newer with `AGR_UNSTABLE_PREVIEW=1` enabled** (one binary per platform starting in `v0.9.0`; run `export AGR_UNSTABLE_PREVIEW=1` or load `../.env` with `set -a; source ../.env; set +a` — see the shared [Prerequisites](../README.md#prerequisites) for installation).
 
 Besides the shared `.env`, this scenario needs the following credentials:
 
@@ -68,7 +68,7 @@ export SESSION_SPACE_NAME="harness-bh-$HARNESS_NAME_SUFFIX" &&
 export GITHUB_OWNER='replace-with-your-github-user'
 ```
 
-Preflight checks the shared values, that `AGR_UNSTABLE_PREVIEW=1` is set and `agr` `v1.0.0` or newer exposes the managed harness commands, and runs `agr doctor`. It creates no cloud resources and ends with `Preflight passed: brain-hands (ap-shanghai).`
+Preflight checks the shared values, that `AGR_UNSTABLE_PREVIEW=1` is set and `agr` `v0.9.0` or newer exposes the managed harness commands, and runs `agr doctor`. It creates no cloud resources and ends with `Preflight passed: brain-hands (ap-shanghai).`
 
 If you do not already have a saved raw AGS API Key value for `ap-guangzhou`, create a dedicated key for this tutorial now (using `HARNESS_NAME_SUFFIX` from `.env`) **before** creating the Session Space, so a `LimitExceeded.APIKeyQuota` error does not leave a recorded `SpaceId` in `.state/brain-hands.json`:
 

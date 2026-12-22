@@ -19,17 +19,17 @@
 
 ## 前置条件
 
-- 已安装 **`agr` `v1.0.0` 或更新版本**，并完成凭证初始化。托管 Harness 命令（`harness`、`model-provider` 等）需要开启**运行时 preview**（见下文）。可通过一键安装脚本、[Homebrew](https://brew.sh) 或 Go 安装：
+- 已安装 **`agr` `v0.9.0` 或更新版本**，并完成凭证初始化。托管 Harness 命令（`harness`、`model-provider` 等）需要开启**运行时 preview**（见下文）。可通过一键安装脚本、[Homebrew](https://brew.sh) 或 Go 安装：
 
   ```bash
-  curl -fsSL https://dl.tencentags.com/agr-cli/latest/install.sh | VERSION=v1.0.0 sh
+  curl -fsSL https://dl.tencentags.com/agr-cli/latest/install.sh | VERSION=v0.9.0 sh
   # Homebrew：
   # brew install TencentCloudAgentRuntime/tap/agr-cli
   # Go 1.25 或更新版本：
-  # go install github.com/TencentCloudAgentRuntime/ags-cli/cmd/agr@v1.0.0
+  # go install github.com/TencentCloudAgentRuntime/ags-cli/cmd/agr@v0.9.0
   ```
 
-  自 `v1.0.0` 起，各平台只分发**单个 `agr` 可执行文件**，默认以 **stable** 模式启动。请在当前 Shell 中导出 **`AGR_UNSTABLE_PREVIEW=1`** 以启用 preview 命令。若已在 `.env` 中设置该变量，请在 Bash 或 Zsh 中执行 `set -a; source .env; set +a` 导出全部配置，再运行 `agr`。
+  自 `v0.9.0` 起，各平台只分发**单个 `agr` 可执行文件**，默认以 **stable** 模式启动。请在当前 Shell 中导出 **`AGR_UNSTABLE_PREVIEW=1`** 以启用 preview 命令。若已在 `.env` 中设置该变量，请在 Bash 或 Zsh 中执行 `set -a; source .env; set +a` 导出全部配置，再运行 `agr`。
 
   ```bash
   export AGR_UNSTABLE_PREVIEW=1
