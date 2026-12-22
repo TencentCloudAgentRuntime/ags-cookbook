@@ -129,6 +129,24 @@ class ResourceTests(unittest.TestCase):
                 self.assertEqual(state, {})
                 self.assertFalse(self.path.exists())
 
+    def test_main_rejects_double_dash_and_help_flags_before_pending(self):
+        cases = (
+            (["-hh"], "agr directly"),
+            (["-yh"], "agr directly"),
+            (["--", "-h"], "agr directly"),
+            (["--name", "demo", "--", "-h"], "Do not pass '--'"),
+            (["--name", "--", "-h"], "Do not pass '--'"),
+        )
+        for extra_flags, pattern in cases:
+            with self.subTest(extra_flags=extra_flags), \
+                    patch.object(resources, "ROOT", self.root), \
+                    patch.object(sys, "argv", ["resources.py", "create", "simple", "model-provider", *extra_flags]), \
+                    patch.object(resources, "execute") as execute:
+                with self.assertRaisesRegex(RuntimeError, pattern):
+                    resources.main()
+                execute.assert_not_called()
+                self.assertFalse(self.path.exists())
+
     def test_unknown_result_records_all_name_spellings(self):
         for flags in (["--name", "demo"], ["--name=demo"], ["-n", "demo"], ["-n=demo"]):
             with self.subTest(flags=flags), patch.object(resources, "execute", side_effect=RuntimeError("lost")), \

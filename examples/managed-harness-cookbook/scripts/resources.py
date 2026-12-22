@@ -168,7 +168,7 @@ def create(args, path, state):
         raise RuntimeError("Load managed-harness-cookbook/.env before creating resources.")
     for flag in args.flags:
         if flag == "--":
-            break
+            raise RuntimeError("Do not pass '--' to the create helper; pass only flags supported by agr create.")
         key = flag.partition("=")[0]
         # -n and -t take values, which can contain h (for example, -nharness).
         short_help = key.startswith("-") and not key.startswith(("--", "-n", "-t")) and "h" in key
