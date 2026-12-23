@@ -18,6 +18,7 @@ This directory contains runnable AGS examples. Each example keeps its own README
 - `data-analysis` — multi-context data workflow with multiple generated artifacts
 - [`deployment-cookbook`](./deployment-cookbook/README.md) — Deployment management with `agr`, from httpbin basics and a native MCP server to a persistent agent workspace
 - [`disk-cookbook`](./disk-cookbook/README.md) — sandbox storage: declare the system disk size and keep data on a persistent AgentCBS volume
+- [`managed-harness-cookbook`](./managed-harness-cookbook/README.md) — create, publish, roll back, connect to, and scale platform-managed agent harnesses with `agr` (preview)
 - [`session-cookbook`](./session-cookbook/README.md) — cloud Session persistence and versioned DSH/pi replica-handoff references
 - `dind` — self-starting Docker-in-Docker Tool that runs a real Terminal-Bench Compose task with Harbor Oracle
 - `envd-oci-env` — preserve OCI image environment variables when envd is PID 1
@@ -57,6 +58,7 @@ Some heavier or externally overlaid examples are exceptions, but they should sti
 | `data-analysis` | advanced | Python + code sandbox | `make run` | Generates multiple output files |
 | [`deployment-cookbook`](./deployment-cookbook/README.md) | advanced | agr CLI + Markdown + Python | Follow a scenario README | Covers deployment, scaling, lifecycle, affinity, a native MCP server, and a persistent agent workspace |
 | [`disk-cookbook`](./disk-cookbook/README.md) | advanced | Python + AGS Cloud API | Follow `system-disk` or `agentcbs-volume` README | System disk size on the Tool and per sandbox start; a persistent AgentCBS volume through a VolumeTemplate |
+| [`managed-harness-cookbook`](./managed-harness-cookbook/README.md) | advanced | agr CLI (preview) + Markdown | Follow a scenario README | Covers harness creation, revisions and rollback, the tool market, ACP connections, scaling, and session persistence; requires a VPC subnet and a TokenHub API key |
 | [`session-cookbook`](./session-cookbook/README.md) | advanced | Docker + Node.js + Python | Follow a framework README | Cloud Session persistence and versioned DSH/pi replica-handoff references |
 | `dind` | advanced | Docker + Compose + envd + Harbor + agr | `make run` | Creates a DinD Tool and runs a real Terminal-Bench Compose task with Harbor Oracle |
 | `envd-oci-env` | advanced | Bash + Docker + agr | `make run` | Reproduces and validates envd OCI environment inheritance |

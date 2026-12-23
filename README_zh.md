@@ -87,6 +87,7 @@ make example-run EXAMPLE=mini-rl
 | `data-analysis` | Python + 代码沙箱 | 多 Context 数据分析 |
 | `deployment-cookbook` | agr CLI + Markdown | Deployment、伸缩、生命周期、亲和性与长驻 Agent 工作区场景 |
 | [`disk-cookbook`](./examples/disk-cookbook/README_zh.md) | Python + AGS 云 API | 沙箱存储：声明系统盘大小，以及用 AgentCBS 数据盘跨沙箱保留数据 |
+| [`managed-harness-cookbook`](./examples/managed-harness-cookbook/README_zh.md) | agr CLI（preview）+ Markdown | 托管 Harness 的创建、修订与回滚、工具市场、ACP 接入、伸缩与会话持久化 |
 | [`session-cookbook`](./examples/session-cookbook/README_zh.md) | Docker + Node.js + Python | 云端 Session 持久化，以及按版本区分的 DSH/pi 多实例切换参考实现 |
 | `dind` | Docker + Compose + envd + Harbor + agr | 自启动 DinD 沙箱，并通过 Harbor Oracle 运行真实的 Terminal-Bench Compose 任务 |
 | `envd-oci-env` | Bash + Docker + agr | envd 作为 PID 1 时保留 OCI 镜像环境变量 |
