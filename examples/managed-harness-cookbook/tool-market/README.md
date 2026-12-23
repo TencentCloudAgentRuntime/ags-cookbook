@@ -233,10 +233,14 @@ remove_old_instances() {
   instances=$(run_agr instance list --tool-id "$HARNESS_TOOL_ID" --all) || return 1
   ids=$(python3 -c '
 import json, sys
-for item in json.load(sys.stdin)["Items"] or []:
+tool_id = sys.argv[1]
+items = json.load(sys.stdin)["Items"] or []
+if any(item.get("ToolId") != tool_id for item in items):
+    sys.exit("An instance has a missing or mismatched ToolId. No instances deleted.")
+for item in items:
     if item["Status"] == "RUNNING":
         print(item["InstanceId"])
-' <<< "$instances") || return 1
+' "$HARNESS_TOOL_ID" <<< "$instances") || return 1
   while IFS= read -r instance_id; do
     [ -n "$instance_id" ] || continue
     run_agr instance delete "$instance_id" --yes --wait >/dev/null || return 1
@@ -248,7 +252,9 @@ run_agr() {
 import json, os, subprocess, sys
 
 cmd = ["agr", *sys.argv[1:], "--region", os.environ["AGR_REGION"], "-o", "json"]
-result = subprocess.run(cmd, stdout=subprocess.PIPE, text=True)
+result = subprocess.run(cmd, capture_output=True, text=True)
+if diagnostic := result.stderr.strip():
+    print(diagnostic, file=sys.stderr)
 try:
     env = json.loads(result.stdout)
 except json.JSONDecodeError as exc:

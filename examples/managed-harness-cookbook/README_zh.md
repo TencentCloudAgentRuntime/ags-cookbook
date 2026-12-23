@@ -89,11 +89,11 @@ make setup
 make preflight SCENARIO=simple
 ```
 
-预检会检查必填配置、**`AGR_UNSTABLE_PREVIEW=1` 是否已设置**且 `agr version -o json` 的 **`Data.Channel` 为 `"preview"`**、托管 Harness 相关 CLI 命令、按场景的 `agr schema` 探测（`scaling-session` 与 `brain-hands` 需要 `session.space.create`；`tool-market` 与 `brain-hands` 需要 `credential.provider.create` 与 `credential.secret.set`；`brain-hands` 需要 `apikey.create`），并运行 `agr doctor`；还会通过 `scripts/check_prereqs.py` 执行 CAM 与 VPC 检查（见下文）。`connect` 额外检查 CLI 是否包含 `harness web`，并要求安装 `curl`。缺少 `npx` 或 Node.js 22.13 及更新版本时只会警告：只有可选的 acpx 示例需要它们，仍可继续使用其他接入方式。预检不会创建云资源。如果预检失败，先修复提示的问题，再继续后续步骤。
+预检会确认 `agr version -o json` 返回的 `Data.Channel` 为 `"preview"`，并检查必填配置、托管 Harness 相关 CLI 命令、按场景的 `agr schema` 探测（`scaling-session` 与 `brain-hands` 需要 `session.space.create`；`tool-market` 与 `brain-hands` 需要 `credential.provider.create` 与 `credential.secret.set`；`brain-hands` 需要 `apikey.create`），并运行 `agr doctor`；还会通过 `scripts/check_prereqs.py` 执行 CAM 与 VPC 检查（见下文）。`connect` 额外检查 CLI 是否包含 `harness web`，并要求安装 `curl`。缺少 `npx` 或 Node.js 22.13 及更新版本时只会警告：只有可选的 acpx 示例需要它们，仍可继续使用其他接入方式。预检不会创建云资源。如果预检失败，先修复提示的问题，再继续后续步骤。
 
 `scripts/check_prereqs.py` 会验证 `AGR_ROLE_ARN` 格式，按场景探测调用者的 AGS 读取权限，并检查运行时角色是否存在、信任策略与绑定策略、子网剩余 IP、安全组和 VPC 的 HAVIP 配额。只读探测无法验证写权限。缺少 `cam:GetRole`、`cam:ListAttachedRolePolicies`、`cam:GetPolicy` 或 `vpc:Describe*` 权限时，预检会提示手动核验相应项目。仅当确认可复用该 VPC 的现有网关时，才设置 `PREFLIGHT_ALLOW_FULL_HAVIP=1` 以允许配额已满的 VPC 通过检查。`PREFLIGHT_SKIP_CLOUD_CHECKS=1` 可跳过直接调用 CAM 和 VPC API 的检查，仍会运行 AGS 读取探测。
 
-创建脚本会输出 ID，供 shell 变量接收，并将其保存，供后续步骤使用。如果等待失败前服务已返回 ID，这个 ID 也会保留用于清理。`scripts/resources.py` 调用 `agr` 时，除非环境中显式设置 `AGR_UNSTABLE_PREVIEW=0`，否则会在子进程中默认设置 `AGR_UNSTABLE_PREVIEW=1` 以启用 preview。在新终端中直接运行 `agr` 仍须执行 `export AGR_UNSTABLE_PREVIEW=1`（或按上文加载 `.env`）。在已启用 preview 且 `agr` 已加入 `PATH` 的新终端中，可以这样恢复变量：
+创建脚本会输出 ID，供 shell 变量接收，并将其保存，供后续步骤使用。如果等待失败前服务已返回 ID，这个 ID 也会保留用于清理。当 `AGR_UNSTABLE_PREVIEW` 未设置、为空或取值为 `agr v0.9.0` 支持的任一启用值（`1`、`t`、`T`、`true`、`True`、`TRUE`）时，`scripts/resources.py` 会设置 `AGR_UNSTABLE_PREVIEW=1`，仅对 `agr` 子进程生效。如果值表示禁用或无效（如 `0`、`false`、`bogus`），脚本会在调用 `agr` 前报错退出。在新终端中直接运行 `agr` 前，可执行 `export AGR_UNSTABLE_PREVIEW=1` 或按上文加载 `.env` 来启用 preview。在已启用 preview 且 `agr` 已加入 `PATH` 的新终端中，可以这样恢复变量：
 
 ```bash
 set -a

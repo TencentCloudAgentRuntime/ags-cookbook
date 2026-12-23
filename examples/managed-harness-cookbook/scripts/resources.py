@@ -25,6 +25,21 @@ RESOURCES = {
     "session-space": (["session", "space"], "SessionSpace", "SpaceId"),
     "credential-provider": (["credential", "provider"], None, "ProviderId"),
 }
+# Non-boolean create flags from agr v0.9.0 schema, plus the allowed global value flags.
+COMMON_VALUE_FLAGS = {"--name", "--tags", "--debug-log", "--domain"}
+VALUE_FLAGS = {
+    "model-provider": COMMON_VALUE_FLAGS | {
+        "--request", "--base-url", "--credential-provider-id", "--credential-user-id",
+        "--credential-scope", "--tokenhub-api-key-id", "--model", "--models",
+    },
+    "harness": COMMON_VALUE_FLAGS | {
+        "--engine", "--engine-version", "--system-prompt", "--mcp-servers", "--initialize-configuration",
+        "--request", "--model", "--default-model", "--skill", "--plugin", "--session-space-id",
+        "--mcp", "--mcp-header", "--mcp-credential", "--role-arn", "--subnet-id", "--security-group-id",
+    },
+    "session-space": COMMON_VALUE_FLAGS | {"--description", "--request"},
+    "credential-provider": COMMON_VALUE_FLAGS | {"-n", "--type", "-t", "--description", "--provider-config"},
+}
 TRACKED_IDS = {field for _, _, field in RESOURCES.values()} | {
     "ToolId", "DeploymentId", "CredentialProviderId", "CredentialSecrets",
 }
@@ -38,7 +53,7 @@ def missing(reply):
 def execute(region, args):
     env = dict(os.environ)
     preview = env.get("AGR_UNSTABLE_PREVIEW")
-    if preview and preview != "1":
+    if preview and preview not in ("1", "t", "T", "true", "True", "TRUE"):
         raise RuntimeError("Unsupported AGR_UNSTABLE_PREVIEW setting for this helper with agr v0.9.0+. "
                            "Unset it or set AGR_UNSTABLE_PREVIEW=1.")
     env["AGR_UNSTABLE_PREVIEW"] = "1"
@@ -168,32 +183,34 @@ def bindings(region, state, path):
         save(path, state)
 
 
-def validate_create_flags(flags):
+def validate_create_flags(resource, flags):
+    value_flags = VALUE_FLAGS[resource]
     name = "<inspect agr list>"
     index = 0
     while index < len(flags):
         flag = flags[index]
-        index += 1
         if flag == "--":
             raise RuntimeError("Do not pass '--' to the create helper; pass only flags supported by agr create.")
         key, separator, value = flag.partition("=")
-        # -n and -t take values, which can contain h (for example, -nharness).
-        short_help = key.startswith("-") and not key.startswith(("--", "-n", "-t")) and "h" in key
+        # An attached shorthand value (e.g. -nharness) can contain h.
+        shorthand = key[:2] in value_flags
+        short_help = key.startswith("-") and not key.startswith("--") and not shorthand and "h" in key
         if short_help or key.startswith("-o") or key in (
             "--dry-run", "--jq", "--output", "--region", "--cloud-endpoint", "--config",
             "--secret-id", "--secret-key", "--token", "--generate-skeleton", "--help",
         ):
             raise RuntimeError("Use agr directly for dry-run, skeletons or help. The helper supplies region, endpoint and JSON output; "
                                "configure the endpoint and credentials before creating resources.")
-        # These are the remaining boolean flags on the supported agr v0.9.0 create commands.
-        if key in ("--wait", "--non-interactive", "--no-color", "--debug"):
-            continue
-        if not separator and (key.startswith("--") or key in ("-n", "-t")) and index < len(flags):
-            value = flags[index]
+        if key in value_flags and not separator:
+            if index + 1 >= len(flags):
+                raise RuntimeError(f"{key} requires a value.")
+            value = flags[index + 1]
+            index += 2
+        else:
             index += 1
-        if key in ("--name", "-n"):
+        if key == "--name" or (key == "-n" and shorthand):
             name = value
-        elif flag.startswith("-n"):
+        elif shorthand and flag.startswith("-n"):
             name = flag[2:]
     return name
 
@@ -202,7 +219,7 @@ def create(args, path, state):
     region = os.environ.get("AGR_REGION", "")
     if not region:
         raise RuntimeError("Load managed-harness-cookbook/.env before creating resources.")
-    name = validate_create_flags(args.flags)
+    name = validate_create_flags(args.resource, args.flags)
     if state:
         recorded_endpoint(state)
         recorded_fingerprint(state)

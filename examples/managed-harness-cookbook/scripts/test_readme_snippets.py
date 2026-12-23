@@ -23,7 +23,7 @@ class ReadmeSnippetTests(unittest.TestCase):
 printf '%s %s %s\n' "$1" "$2" "$3" >> "$TRACE"
 case "$1 $2" in
   "harness prompt") printf '%s\n' "$PROMPT_RESULT"; exit "$PROMPT_EXIT" ;;
-  "instance list") printf '%s\n' "$LIST_RESULT"; exit "$LIST_EXIT" ;;
+  "instance list") printf '%s' "$LIST_STDERR" >&2; printf '%s' "$LIST_RESULT"; exit "$LIST_EXIT" ;;
   "instance delete") printf '%s\n' "$DELETE_RESULT"; exit "$DELETE_EXIT" ;;
   *) exit 2 ;;
 esac
@@ -70,17 +70,44 @@ esac
                             for key, value in failure.items():
                                 self.assertIn(f"Failure.{key}: {value}", result.stderr)
 
-    def test_github_mcp_verification(self):
-        instances = json.dumps({"Status": "succeeded", "Data": {"Items": [
-            {"Status": "RUNNING", "InstanceId": "ins-1"},
-            {"Status": "STOPPED", "InstanceId": "ins-2"},
-            {"Status": "RUNNING", "InstanceId": "ins-3"}]}})
-        failure = {"Code": "ACP_HTTP_ERROR", "Message": "HTTP 429", "Hint": "Retry later"}
-        failed = json.dumps({"Status": "failed", "Failure": failure})
-        expected = ["instance list --tool-id", "instance delete ins-1", "instance delete ins-3", "harness prompt hns"]
+    def tool_market_blocks(self):
         for name in ("README.md", "README_zh.md"):
             readme = (ROOT / "tool-market" / name).read_text()
             block, = re.findall(r"^```bash\n(remove_old_instances\(\).*?)^```", readme, re.M | re.S)
+            yield name, block
+
+    def test_tool_market_rejects_foreign_or_missing_tool_id_before_any_delete(self):
+        for name, block in self.tool_market_blocks():
+            for extra in ({"ToolId": "sdt-foreign"}, {}):
+                with self.subTest(readme=name, extra=extra):
+                    listing = json.dumps({"Status": "succeeded", "Data": {"Items": [
+                        {"ToolId": "tool", "Status": "RUNNING", "InstanceId": "owned"},
+                        {"Status": "RUNNING", "InstanceId": "other", **extra}]}})
+                    result = self.run_block(block, LIST_RESULT=listing, LIST_EXIT="0")
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("ToolId", result.stderr)
+                    self.assertEqual(self.trace.read_text().splitlines(), ["instance list --tool-id"])
+
+    def test_tool_market_invalid_json_preserves_cli_error(self):
+        for name, block in self.tool_market_blocks():
+            for output in ("", "invalid"):
+                with self.subTest(readme=name, output=output):
+                    result = self.run_block(block, LIST_RESULT=output, LIST_EXIT="1",
+                                            LIST_STDERR="  connection failed  \n")
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("invalid JSON", result.stderr)
+                    self.assertIn("connection failed", result.stderr.splitlines())
+                    self.assertEqual(self.trace.read_text().splitlines(), ["instance list --tool-id"])
+
+    def test_github_mcp_verification(self):
+        instances = json.dumps({"Status": "succeeded", "Data": {"Items": [
+            {"ToolId": "tool", "Status": "RUNNING", "InstanceId": "ins-1"},
+            {"ToolId": "tool", "Status": "STOPPED", "InstanceId": "ins-2"},
+            {"ToolId": "tool", "Status": "RUNNING", "InstanceId": "ins-3"}]}})
+        failure = {"Code": "ACP_HTTP_ERROR", "Message": "HTTP 429", "Hint": "Retry later"}
+        failed = json.dumps({"Status": "failed", "Failure": failure})
+        expected = ["instance list --tool-id", "instance delete ins-1", "instance delete ins-3", "harness prompt hns"]
+        for name, block in self.tool_market_blocks():
             for step in ("success", "list", "delete", "prompt", "exit-only", "missing", "incomplete", "stop"):
                 with self.subTest(readme=name, step=step):
                     call = {"Title": "mcp__github__list_branches",

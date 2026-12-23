@@ -14,7 +14,7 @@ import resources
 
 class ExecuteTests(unittest.TestCase):
     def test_preview_is_enabled_only_in_the_child_environment(self):
-        for value in (None, "", "1"):
+        for value in (None, "", "1", "t", "T", "true", "True", "TRUE"):
             env = {} if value is None else {"AGR_UNSTABLE_PREVIEW": value}
             with self.subTest(value=value), patch.dict(os.environ, env, clear=True), \
                     patch.object(resources.subprocess, "run") as run:
@@ -30,8 +30,8 @@ class ExecuteTests(unittest.TestCase):
                 resources.execute("region", ["harness", "list"])
             self.assertIn("check agr v0.9.0+ with AGR_UNSTABLE_PREVIEW=1", str(ctx.exception))
 
-    def test_explicit_non_one_preview_setting_stops_before_agr(self):
-        for value in ("0", "false", "true", "bogus"):
+    def test_disabled_or_invalid_preview_stops_before_agr(self):
+        for value in ("0", "false", "F", "tRuE", "bogus"):
             with self.subTest(value=value), patch.dict(os.environ, AGR_UNSTABLE_PREVIEW=value), \
                     patch.object(resources.subprocess, "run") as run:
                 with self.assertRaisesRegex(RuntimeError, "Unset it or set AGR_UNSTABLE_PREVIEW=1"):
@@ -152,6 +152,8 @@ class ResourceTests(unittest.TestCase):
             ("session-space", ["--description", "- help"]),
             ("credential-provider", ["--description", "--help"]),
             ("credential-provider", ["--description", "--name"]),
+            ("credential-provider", ["--description", "- help"]),
+            ("credential-provider", ["-tharness"]),
         ):
             with self.subTest(flags=flags), patch.object(resources, "execute", side_effect=RuntimeError("lost")) as execute, \
                     redirect_stderr(io.StringIO()):
@@ -161,8 +163,38 @@ class ResourceTests(unittest.TestCase):
                 execute.assert_called_once_with("ap-shanghai", [*resources.RESOURCES[kind][0], "create", *args.flags])
                 self.assertEqual(json.loads(self.path.read_text())["Pending"]["Name"], "demo")
 
+    def test_harness_unknown_flags_do_not_hide_rejected_tokens_before_pending(self):
+        for flags, pattern in (
+            (["--description", "--"], "Do not pass '--'"),
+            (["-n", "--"], "Do not pass '--'"),
+            (["--unknown", "--dry-run"], "agr directly"),
+            (["--no-publish", "--help"], "agr directly"),
+            (["--description", "- help"], "agr directly"),
+            (["-nh"], "agr directly"),
+            (["-th"], "agr directly"),
+        ):
+            with self.subTest(flags=flags), patch.object(resources, "execute") as execute:
+                args = argparse.Namespace(resource="harness", flags=flags)
+                state = {}
+                with self.assertRaisesRegex(RuntimeError, pattern):
+                    resources.create(args, self.path, state)
+                execute.assert_not_called()
+                self.assertEqual(state, {})
+                self.assertFalse(self.path.exists())
+
+    def test_missing_create_value_is_rejected_before_pending(self):
+        for kind, flag in (("model-provider", "--model"), ("harness", "--system-prompt"),
+                           ("session-space", "--description"), ("credential-provider", "-n")):
+            with self.subTest(kind=kind), patch.object(resources, "execute") as execute:
+                args = argparse.Namespace(resource=kind, flags=[flag])
+                with self.assertRaisesRegex(RuntimeError, f"{flag} requires a value"):
+                    resources.create(args, self.path, {})
+                execute.assert_not_called()
+                self.assertFalse(self.path.exists())
+
     def test_non_creating_modes_are_rejected_before_pending(self):
-        for flag in ("--generate-skeleton", "--generate-skeleton=input", "--help", "-h", "-hh", "-yh"):
+        for flag in ("--generate-skeleton", "--generate-skeleton=input", "--help", "-h", "-hh", "-yh",
+                     "--dry-run", "--jq", "--output=json", "-o", "-ojson", "--region"):
             with self.subTest(flag=flag), patch.object(resources, "execute") as execute:
                 args = argparse.Namespace(resource="model-provider", flags=[flag])
                 state = {}
@@ -198,13 +230,17 @@ class ResourceTests(unittest.TestCase):
                 self.assertFalse((self.root / ".state/simple.json").exists())
 
     def test_unknown_result_records_all_name_spellings(self):
-        for flags in (["--name", "demo"], ["--name=demo"], ["-n", "demo"], ["-n=demo"]):
+        for kind, flags in (
+            ("harness", ["--name", "harness"]), ("harness", ["--name=harness"]),
+            ("credential-provider", ["-n", "harness"]), ("credential-provider", ["-n=harness"]),
+            ("credential-provider", ["-nharness"]),
+        ):
             with self.subTest(flags=flags), patch.object(resources, "execute", side_effect=RuntimeError("lost")), \
                     redirect_stderr(io.StringIO()):
-                args = argparse.Namespace(resource="harness", flags=flags)
+                args = argparse.Namespace(resource=kind, flags=flags)
                 with self.assertRaisesRegex(RuntimeError, "lost"):
                     resources.create(args, self.path, {})
-                self.assertEqual(json.loads(self.path.read_text())["Pending"]["Name"], "demo")
+                self.assertEqual(json.loads(self.path.read_text())["Pending"]["Name"], "harness")
 
     def test_get_without_state_has_an_actionable_error(self):
         with patch.object(resources, "ROOT", self.root), patch.object(sys, "argv", ["resources.py", "get", "simple", "ToolId"]), patch.object(resources, "execute") as execute:
