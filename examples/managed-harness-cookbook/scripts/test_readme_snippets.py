@@ -11,25 +11,37 @@ import unittest
 ROOT = Path(__file__).resolve().parent.parent
 
 
-class RevisionProbeTests(unittest.TestCase):
+class ReadmeSnippetTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.bin = Path(directory.name)
         (self.bin / "python3").symlink_to(sys.executable)
         agr = self.bin / "agr"
-        agr.write_text("""#!/bin/sh
+        self.trace = self.bin / "calls"
+        agr.write_text(r"""#!/bin/sh
+printf '%s %s %s\n' "$1" "$2" "$3" >> "$TRACE"
 case "$1 $2" in
-  "harness prompt") echo "$PROMPT_RESULT" ;;
-  "instance list") echo "$LIST_RESULT"; exit "$LIST_EXIT" ;;
+  "harness prompt") printf '%s\n' "$PROMPT_RESULT"; exit "$PROMPT_EXIT" ;;
+  "instance list") printf '%s\n' "$LIST_RESULT"; exit "$LIST_EXIT" ;;
+  "instance delete") printf '%s\n' "$DELETE_RESULT"; exit "$DELETE_EXIT" ;;
   *) exit 2 ;;
 esac
 """)
         agr.chmod(0o700)
 
+    def run_block(self, block, **responses):
+        self.trace.write_text("")
+        env = dict(os.environ, PATH=str(self.bin), TRACE=str(self.trace), AGR_REGION="region",
+                   HARNESS_ID="hns", HARNESS_TOOL_ID="tool", **responses)
+        return subprocess.run(["/bin/bash", "-c", block], env=env, text=True, capture_output=True)
+
     def test_probe_revision(self):
-        prompt = json.dumps({"Status": "succeeded", "Data": {
-            "StopReason": "end_turn", "Reply": "AGR_COOKBOOK_REV1"}})
+        def response(reply):
+            return json.dumps({"Status": "succeeded", "Data": {"StopReason": "end_turn", "Reply": reply}})
+
+        prompt = response("AGR_COOKBOOK_REV1")
+        newline = response("AGR_COOKBOOK_REV1\n")
         instances = json.dumps({"Status": "succeeded", "Data": {"Items": [
             {"Status": "PAUSED", "InstanceId": "old"},
             {"Status": "RUNNING", "InstanceId": "ins-123"}]}})
@@ -40,14 +52,13 @@ esac
             block, = re.findall(r"^```bash\n(probe_revision\(\).*?)^```", readme, re.M | re.S)
             for step, reply, listing in (("success", prompt, instances), ("list", prompt, failed),
                                          ("list-exit", prompt, failed), ("prompt", failed, instances),
+                                         ("newline", newline, instances), ("prompt-exit", failed, instances),
                                          ("invalid", prompt, "bad JSON")):
                 with self.subTest(readme=name, step=step):
-                    env = dict(os.environ, PATH=str(self.bin), AGR_REGION="region", HARNESS_ID="hns",
-                               HARNESS_TOOL_ID="tool", PROMPT_RESULT=reply, LIST_RESULT=listing,
-                               LIST_EXIT="1" if step == "list-exit" else "0")
-                    result = subprocess.run(["/bin/bash", "-c", block], env=env,
-                                            text=True, capture_output=True)
-                    if step == "success":
+                    result = self.run_block(block, PROMPT_RESULT=reply, LIST_RESULT=listing,
+                                            PROMPT_EXIT="1" if step == "prompt-exit" else "0",
+                                            LIST_EXIT="1" if step == "list-exit" else "0")
+                    if step in ("success", "newline"):
                         self.assertEqual(result.returncode, 0, result.stderr)
                         self.assertEqual(result.stdout.strip(), "ins-123")
                     else:
@@ -55,6 +66,47 @@ esac
                         self.assertEqual(result.stdout, "")
                         if step == "invalid":
                             self.assertIn("invalid JSON", result.stderr)
+                        else:
+                            for key, value in failure.items():
+                                self.assertIn(f"Failure.{key}: {value}", result.stderr)
+
+    def test_github_mcp_verification(self):
+        instances = json.dumps({"Status": "succeeded", "Data": {"Items": [
+            {"Status": "RUNNING", "InstanceId": "ins-1"},
+            {"Status": "STOPPED", "InstanceId": "ins-2"},
+            {"Status": "RUNNING", "InstanceId": "ins-3"}]}})
+        failure = {"Code": "ACP_HTTP_ERROR", "Message": "HTTP 429", "Hint": "Retry later"}
+        failed = json.dumps({"Status": "failed", "Failure": failure})
+        expected = ["instance list --tool-id", "instance delete ins-1", "instance delete ins-3", "harness prompt hns"]
+        for name in ("README.md", "README_zh.md"):
+            readme = (ROOT / "tool-market" / name).read_text()
+            block, = re.findall(r"^```bash\n(remove_old_instances\(\).*?)^```", readme, re.M | re.S)
+            for step in ("success", "list", "delete", "prompt", "exit-only", "missing", "incomplete", "stop"):
+                with self.subTest(readme=name, step=step):
+                    call = {"Title": "mcp__github__list_branches",
+                            "Status": "failed" if step == "incomplete" else "completed"}
+                    prompt = json.dumps({"Status": "succeeded", "Data": {
+                        "Reply": "12", "StopReason": "cancelled" if step == "stop" else "end_turn",
+                        "ToolCalls": [] if step == "missing" else [call]}})
+                    result = self.run_block(
+                        block, LIST_RESULT=failed if step == "list" else instances,
+                        DELETE_RESULT=failed if step == "delete" else '{"Status":"succeeded"}',
+                        PROMPT_RESULT=failed if step == "prompt" else prompt,
+                        LIST_EXIT="1" if step == "list" else "0", DELETE_EXIT="1" if step == "delete" else "0",
+                        PROMPT_EXIT="1" if step in ("prompt", "exit-only") else "0")
+                    count = {"list": 1, "delete": 2}.get(step, len(expected))
+                    self.assertEqual(self.trace.read_text().splitlines(), expected[:count])
+                    if step == "success":
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(result.stdout.strip(), "12")
+                    else:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertEqual(result.stdout, "")
+                        if step == "exit-only":
+                            self.assertIn("Failure.Code: unavailable", result.stderr)
+                        elif step in ("missing", "incomplete", "stop"):
+                            self.assertIn("StopReason", result.stderr)
+                            self.assertIn("ToolCalls", result.stderr)
                         else:
                             for key, value in failure.items():
                                 self.assertIn(f"Failure.{key}: {value}", result.stderr)

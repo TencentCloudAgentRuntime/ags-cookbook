@@ -33,7 +33,7 @@ A configuration change always follows **edit the draft (`update`) → freeze a r
 
   ```bash
   export AGR_UNSTABLE_PREVIEW=1
-  agr version -o json --jq '.Data.Channel'   # expect "preview"
+  agr version -o json --jq '.Data.Channel'   # expect preview
   agr harness --help
   agr harness web --help
   agr model-provider --help
@@ -93,7 +93,7 @@ Preflight checks required values, that **`AGR_UNSTABLE_PREVIEW=1`** is set and `
 
 `scripts/check_prereqs.py` validates the `AGR_ROLE_ARN` format, probes the caller's AGS read permissions for the scenario, and checks runtime role existence, trust and attached policies, subnet IP availability, security group existence and VPC HAVIP quota. Read probes cannot verify write access. If the caller lacks `cam:GetRole`, `cam:ListAttachedRolePolicies`, `cam:GetPolicy`, or `vpc:Describe*` permissions, preflight warns which checks require manual verification. Set `PREFLIGHT_ALLOW_FULL_HAVIP=1` only when intentionally reusing an existing gateway in a VPC at quota. `PREFLIGHT_SKIP_CLOUD_CHECKS=1` skips direct CAM and VPC checks while retaining the AGS read probes.
 
-The creation helper returns the ID to the shell and records it for later steps. If a wait fails after the service returns an ID, the ID is kept for cleanup. To recover a variable in a new terminal with `AGR_UNSTABLE_PREVIEW=1` set and the same `agr` on `PATH`:
+The creation helper returns the ID to the shell and records it for later steps. If a wait fails after the service returns an ID, the ID is kept for cleanup. When `scripts/resources.py` invokes `agr`, it enables preview by setting `AGR_UNSTABLE_PREVIEW=1` for that subprocess unless you have explicitly set `AGR_UNSTABLE_PREVIEW=0` in the environment. Direct `agr` commands in a fresh terminal still require `export AGR_UNSTABLE_PREVIEW=1` (or loading `.env` as above). To recover a variable in a new terminal with preview enabled and the same `agr` on `PATH`:
 
 ```bash
 set -a

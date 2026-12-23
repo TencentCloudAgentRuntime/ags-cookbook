@@ -12,6 +12,33 @@ from unittest.mock import patch
 import resources
 
 
+class ExecuteTests(unittest.TestCase):
+    def test_preview_is_enabled_only_in_the_child_environment(self):
+        for value in (None, "", "1"):
+            env = {} if value is None else {"AGR_UNSTABLE_PREVIEW": value}
+            with self.subTest(value=value), patch.dict(os.environ, env, clear=True), \
+                    patch.object(resources.subprocess, "run") as run:
+                run.return_value.stdout = "{}"
+                resources.execute("region", ["harness", "list"])
+                self.assertEqual(run.call_args.kwargs["env"]["AGR_UNSTABLE_PREVIEW"], "1")
+                self.assertEqual(os.environ.get("AGR_UNSTABLE_PREVIEW"), value)
+
+    def test_invalid_json_reports_required_cli_and_preview_setting(self):
+        with patch.dict(os.environ, clear=True), patch.object(resources.subprocess, "run") as run:
+            run.return_value.stdout = "invalid JSON"
+            with self.assertRaises(RuntimeError) as ctx:
+                resources.execute("region", ["harness", "list"])
+            self.assertIn("check agr v0.9.0+ with AGR_UNSTABLE_PREVIEW=1", str(ctx.exception))
+
+    def test_explicit_non_one_preview_setting_stops_before_agr(self):
+        for value in ("0", "false", "true", "bogus"):
+            with self.subTest(value=value), patch.dict(os.environ, AGR_UNSTABLE_PREVIEW=value), \
+                    patch.object(resources.subprocess, "run") as run:
+                with self.assertRaisesRegex(RuntimeError, "Unset it or set AGR_UNSTABLE_PREVIEW=1"):
+                    resources.execute("region", ["harness", "list"])
+                run.assert_not_called()
+
+
 class SettingsTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -118,6 +145,22 @@ class ResourceTests(unittest.TestCase):
                 execute.assert_not_called()
                 self.assertFalse(self.path.exists())
 
+    def test_create_passes_flag_like_values_unchanged(self):
+        for kind, flags in (
+            ("harness", ["--system-prompt", "- helpful assistant"]),
+            ("harness", ["--system-prompt", "--"]),
+            ("session-space", ["--description", "- help"]),
+            ("credential-provider", ["--description", "--help"]),
+            ("credential-provider", ["--description", "--name"]),
+        ):
+            with self.subTest(flags=flags), patch.object(resources, "execute", side_effect=RuntimeError("lost")) as execute, \
+                    redirect_stderr(io.StringIO()):
+                args = argparse.Namespace(resource=kind, flags=[*flags, "--name", "demo"])
+                with self.assertRaisesRegex(RuntimeError, "lost"):
+                    resources.create(args, self.path, {})
+                execute.assert_called_once_with("ap-shanghai", [*resources.RESOURCES[kind][0], "create", *args.flags])
+                self.assertEqual(json.loads(self.path.read_text())["Pending"]["Name"], "demo")
+
     def test_non_creating_modes_are_rejected_before_pending(self):
         for flag in ("--generate-skeleton", "--generate-skeleton=input", "--help", "-h", "-hh", "-yh"):
             with self.subTest(flag=flag), patch.object(resources, "execute") as execute:
@@ -133,9 +176,16 @@ class ResourceTests(unittest.TestCase):
         cases = (
             (["-hh"], "agr directly"),
             (["-yh"], "agr directly"),
-            (["--", "-h"], "agr directly"),
+            (["--", "-h"], "Do not pass '--'"),
+            (["--"], "Do not pass '--'"),
             (["--name", "demo", "--", "-h"], "Do not pass '--'"),
-            (["--name", "--", "-h"], "Do not pass '--'"),
+            (["--name", "--", "-h"], "agr directly"),
+            (["--wait", "-h"], "agr directly"),
+            (["--debug", "--help"], "agr directly"),
+            (["--no-color", "--generate-skeleton"], "agr directly"),
+            (["--non-interactive", "-yh"], "agr directly"),
+            (["-nharness", "-h"], "agr directly"),
+            (["--name=demo", "-h"], "agr directly"),
         )
         for extra_flags, pattern in cases:
             with self.subTest(extra_flags=extra_flags), \
@@ -145,7 +195,7 @@ class ResourceTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, pattern):
                     resources.main()
                 execute.assert_not_called()
-                self.assertFalse(self.path.exists())
+                self.assertFalse((self.root / ".state/simple.json").exists())
 
     def test_unknown_result_records_all_name_spellings(self):
         for flags in (["--name", "demo"], ["--name=demo"], ["-n", "demo"], ["-n=demo"]):

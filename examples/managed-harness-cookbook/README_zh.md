@@ -33,7 +33,7 @@
 
   ```bash
   export AGR_UNSTABLE_PREVIEW=1
-  agr version -o json --jq '.Data.Channel'   # 应为 "preview"
+  agr version -o json --jq '.Data.Channel'   # 应为 preview
   agr harness --help
   agr harness web --help
   agr model-provider --help
@@ -93,7 +93,7 @@ make preflight SCENARIO=simple
 
 `scripts/check_prereqs.py` 会验证 `AGR_ROLE_ARN` 格式，按场景探测调用者的 AGS 读取权限，并检查运行时角色是否存在、信任策略与绑定策略、子网剩余 IP、安全组和 VPC 的 HAVIP 配额。只读探测无法验证写权限。缺少 `cam:GetRole`、`cam:ListAttachedRolePolicies`、`cam:GetPolicy` 或 `vpc:Describe*` 权限时，预检会提示手动核验相应项目。仅当确认可复用该 VPC 的现有网关时，才设置 `PREFLIGHT_ALLOW_FULL_HAVIP=1` 以允许配额已满的 VPC 通过检查。`PREFLIGHT_SKIP_CLOUD_CHECKS=1` 可跳过直接调用 CAM 和 VPC API 的检查，仍会运行 AGS 读取探测。
 
-创建脚本会输出 ID，供 shell 变量接收，并将其保存，供后续步骤使用。如果等待失败前服务已返回 ID，这个 ID 也会保留用于清理。在新终端中设置好 `AGR_UNSTABLE_PREVIEW=1` 并将 `agr` 加入 `PATH` 后，可以这样恢复变量：
+创建脚本会输出 ID，供 shell 变量接收，并将其保存，供后续步骤使用。如果等待失败前服务已返回 ID，这个 ID 也会保留用于清理。`scripts/resources.py` 调用 `agr` 时，除非环境中显式设置 `AGR_UNSTABLE_PREVIEW=0`，否则会在子进程中默认设置 `AGR_UNSTABLE_PREVIEW=1` 以启用 preview。在新终端中直接运行 `agr` 仍须执行 `export AGR_UNSTABLE_PREVIEW=1`（或按上文加载 `.env`）。在已启用 preview 且 `agr` 已加入 `PATH` 的新终端中，可以这样恢复变量：
 
 ```bash
 set -a

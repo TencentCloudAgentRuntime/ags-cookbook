@@ -16,10 +16,9 @@ Sample output masks real values.
 
 ## 1. Set environment variables and create the harness
 
-If you ran `make preflight` from the cookbook root, change into this scenario directory first so `../.env` resolves correctly:
+Run all commands below from the `connect/` directory (if you are in `managed-harness-cookbook/`, run `cd connect` first). If you ran `make preflight` from the cookbook root, change into this scenario directory before loading `../.env`:
 
 ```bash
-cd connect
 set -a
 source ../.env
 set +a
@@ -58,7 +57,7 @@ HARNESS_ID=$(python3 ../scripts/resources.py create connect harness \
 agr harness endpoint "$HARNESS_ID" --region "$AGR_REGION" --check -o text
 ```
 
-The `Check` line should read `reachable in <n>ms`.
+The `Check` line should read `reachable in <n>ms`. If `--check` right after publish returns a transient HTTP 429 (`ACP_HTTP_ERROR` with `deployment_capacity_exhausted`), wait a few seconds and run the command again.
 
 ## 2. `prompt`: multi-turn conversations
 
@@ -381,7 +380,7 @@ The readiness probe may start an instance. The CLI carries the gateway's confirm
 Once the page opens:
 
 1. If the preview notice appears, choose **Continue**.
-2. Choose **Choose workspace**, then **Edit path**, enter `/workspace` (or the target directory inside the sandbox), press Enter, then choose **Open**. Local files are not uploaded automatically.
+2. Click **Choose workspace**, then **Edit path**, enter `/workspace` (or the target directory inside the sandbox), press Enter, then choose **Open**. Local files are not uploaded automatically.
 3. The model selector should show the published `hy3` model. You do not need to enter a TokenHub API key in the page. Send `Reply only with WEB-OK.` and confirm the reply is `WEB-OK`.
 
 To inspect the safe URL without opening a browser or acquiring a token:
@@ -446,5 +445,5 @@ rm -f acp.env
 | `WEB_READY_FAILED` with `Failure.Details.HTTPStatus=429` during `agr harness web` | The command exits before opening the browser and does not retry HTTP 429. Wait a few seconds and run `agr harness web` again |
 | Other `WEB_READY_FAILED` errors | Check the reported HTTP status or network access. For HTTP 401 or 403, check Deployment access permissions and request a fresh token |
 | `ACP_HTTP_ERROR` with HTTP 429 and `deployment_capacity_exhausted` during `endpoint --check`, `prompt`, or `acp` | Deployment capacity may be temporarily exhausted during startup. Wait a few seconds and retry the ACP request |
-| `WAIT_TIMEOUT` during `harness create --wait` or `revision publish --wait` | Check `agr harness revision get`. For `PUBLISHING`, continue waiting with `agr harness revision publish "$HARNESS_ID" <revision> --region "$AGR_REGION" --wait`. For `PUBLISH_FAILED`, read `Status reason`, correct the issue, and publish the same revision again |
+| `WAIT_TIMEOUT` during `harness create --wait` or `revision publish --wait` | If `$HARNESS_ID` is empty because `resources.py create ... --wait` exited non-zero, recover it first: `HARNESS_ID=$(python3 ../scripts/resources.py get connect HarnessId) && export HARNESS_ID`. Then check `agr harness revision get "$HARNESS_ID" 1`. For `PUBLISHING`, continue waiting with `agr harness revision publish "$HARNESS_ID" <revision> --region "$AGR_REGION" --wait`. For `PUBLISH_FAILED`, read `Status reason`, correct the issue, and publish the same revision again |
 | `BROWSER_OPEN_FAILED` | The CLI could not start a browser on that machine. Use `--no-open --show-token` and copy `AccessURL` to your browser |

@@ -118,7 +118,7 @@ Updated:         <masked-time>
 ## 3. Discover `GitHub` and `AGS 代码执行` in the tool market
 
 ```bash
-agr harness tool list --region "$AGR_REGION" --type mcp
+agr harness tool list --region "$AGR_REGION" --type mcp --all
 ```
 
 ```text
@@ -128,7 +128,7 @@ mcp   AGS 代码执行     MARKETPLACE/rec-********/rv-********  <version>      
 ...
 ```
 
-Both servers require your own credentials and are listed in this region's market (the list may contain many entries in arbitrary order; pipe the command above through `grep -E 'GitHub|AGS 代码执行'` to locate both quickly). Each `REFERENCE` value has the format `MARKETPLACE/<record-id>/<version-id>` — copy the middle `rec-...` segment for each server into the exports below, then inspect both entries:
+Both servers require your own credentials and are listed in this region's market (the list may contain many entries in arbitrary order; `--all` avoids default page-size truncation). Pipe the command above through `grep -E 'GitHub|AGS 代码执行'` to locate both quickly. Each `REFERENCE` value has the format `MARKETPLACE/<record-id>/<version-id>` — copy the middle `rec-...` segment for each server into the exports below, then inspect both entries:
 
 ```bash
 export GITHUB_RECORD_ID='rec-replace-me'

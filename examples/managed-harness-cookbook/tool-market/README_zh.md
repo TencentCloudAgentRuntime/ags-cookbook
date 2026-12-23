@@ -33,6 +33,8 @@
 
 ## 1. 设置环境变量并创建 Harness
 
+请在 `tool-market/` 目录下执行以下所有命令。如果当前位于 `managed-harness-cookbook/`，请先执行 `cd tool-market`。
+
 ```bash
 set -a
 source ../.env
@@ -168,7 +170,7 @@ Header:       Authorization: Bearer {access_token}  (you must set it)
 
 Add to a harness (on update the list replaces the current one; repeat the items to keep):
   agr harness update <harness-id> --mcp github=MARKETPLACE/rec-********/rv-******** --mcp-credential github=<credential-provider-id>/<user-id>/<scope> --mcp-header 'github:Authorization=Bearer ${credential}'
-Store the secret first: 'agr credential provider create --type SecretMultiUser', then 'agr credential secret set'.
+Store the secret first: 'agr credential provider create --type SecretMultiUser', then 'agr credential secret set --scope <scope>'.
 ```
 
 市场声明的请求头是 `Bearer {access_token}`，其中的变量没有默认值，必须由你提供。推荐用托管凭据保存 Token，Harness 里只保存凭据引用。
@@ -222,40 +224,57 @@ agr harness revision create "$HARNESS_ID" --region "$AGR_REGION" --publish --wai
 
 在 `pi@1.3.0` 配合官方 GitHub MCP 时，通过 `X-MCP-Tools` 收窄暴露给模型的工具集合，避免启用全部 GitHub MCP 工具，便于按最小权限使用。
 
-发布修订 3 后，请暂停向本示例的专用 Harness 发送请求。以下命令会删除其 Tool 下所有运行中的实例，包括仍使用修订 2 的实例。若查询或删除失败，验证将停止。只有确认 `Data.ToolCalls` 中存在状态为 `completed` 的 `mcp__github__list_branches` 调用后，才会输出分支数量。
+发布修订 3 后，请暂停向本示例的专用 Harness 发送请求。以下命令会删除其 Tool 下所有运行中的实例，包括仍使用修订 2 的实例。若查询、删除或提示请求失败，脚本会将错误信息写入标准错误并停止验证。只有当 `Data.StopReason` 为 `end_turn`，且 `Data.ToolCalls` 中存在状态为 `completed` 的 `mcp__github__list_branches` 调用后，才会输出分支数量。
 
 ```bash
 remove_old_instances() {
   local instances ids instance_id
   : "${HARNESS_TOOL_ID:?Set HARNESS_TOOL_ID to the dedicated Tool ID from step 1}"
-  instances=$(agr instance list --tool-id "$HARNESS_TOOL_ID" --region "$AGR_REGION" --all -o json) || return 1
+  instances=$(run_agr instance list --tool-id "$HARNESS_TOOL_ID" --all) || return 1
   ids=$(python3 -c '
 import json, sys
-env = json.load(sys.stdin)
-if env.get("Status") != "succeeded":
-    sys.exit(env.get("Failure") or "Instance listing failed")
-for item in env["Data"]["Items"] or []:
+for item in json.load(sys.stdin)["Items"] or []:
     if item["Status"] == "RUNNING":
         print(item["InstanceId"])
 ' <<< "$instances") || return 1
   while IFS= read -r instance_id; do
     [ -n "$instance_id" ] || continue
-    agr instance delete "$instance_id" --region "$AGR_REGION" --yes --wait || return 1
+    run_agr instance delete "$instance_id" --yes --wait >/dev/null || return 1
   done <<< "$ids"
 }
 
+run_agr() {
+  python3 - "$@" <<'PY'
+import json, os, subprocess, sys
+
+cmd = ["agr", *sys.argv[1:], "--region", os.environ["AGR_REGION"], "-o", "json"]
+result = subprocess.run(cmd, stdout=subprocess.PIPE, text=True)
+try:
+    env = json.loads(result.stdout)
+except json.JSONDecodeError as exc:
+    sys.exit(f"{' '.join(cmd[:3])} returned invalid JSON: {exc}")
+if result.returncode or env.get("Status") != "succeeded":
+    failure = env.get("Failure") or {}
+    for key in ("Code", "Message", "Hint"):
+        print(f"Failure.{key}: {failure.get(key) or 'unavailable'}", file=sys.stderr)
+    sys.exit(1)
+print(json.dumps(env.get("Data")))
+PY
+}
+
 remove_old_instances &&
-result=$(agr harness prompt "$HARNESS_ID" --region "$AGR_REGION" -o json \
+result=$(run_agr harness prompt "$HARNESS_ID" \
   'Use the github MCP server to list branches on facebook/react and reply with only the branch count as a number.') &&
 python3 -c '
 import json, sys
-env = json.load(sys.stdin)
-if env.get("Status") != "succeeded":
-    sys.exit(env.get("Failure") or "Prompt failed")
-data = env["Data"]
-if not any(call.get("Title") == "mcp__github__list_branches" and call.get("Status") == "completed"
-           for call in data.get("ToolCalls") or []):
-    sys.exit("No completed mcp__github__list_branches call found")
+data = json.load(sys.stdin) or {}
+stop = data.get("StopReason")
+calls = data.get("ToolCalls") or []
+if stop != "end_turn" or not any(call.get("Title") == "mcp__github__list_branches" and
+                                 call.get("Status") == "completed" for call in calls):
+    print(f"StopReason: {stop!r}", file=sys.stderr)
+    print(f"ToolCalls: {calls!r}", file=sys.stderr)
+    sys.exit(1)
 print(data["Reply"])
 ' <<< "$result"
 ```

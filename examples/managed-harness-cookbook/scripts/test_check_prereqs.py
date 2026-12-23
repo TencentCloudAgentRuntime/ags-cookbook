@@ -51,6 +51,12 @@ class CallerTests(PreflightTest):
                     self.assertIn("ap-guangzhou: 2", self.out.getvalue())
                 self.assertEqual([c.args for c in run.call_args_list], expected)
 
+    def test_invalid_json_reports_required_cli_and_preview_setting(self):
+        result = subprocess.CompletedProcess([], 1, "invalid JSON")
+        with patch.object(subprocess, "run", return_value=result), self.assertRaises(RuntimeError) as ctx:
+            checks.agr("harness list", "region")
+        self.assertIn("Check agr v0.9.0+ with AGR_UNSTABLE_PREVIEW=1", str(ctx.exception))
+
     def test_failed_probe_stops_and_suppresses_sensitive_output(self):
         os.environ["AGR_CLOUD_ENDPOINT"] = "example.test"
         for kind, code, hint in (("remote", "AuthFailure.UnauthorizedOperation", "README.md"),

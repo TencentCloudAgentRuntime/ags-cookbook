@@ -16,10 +16,9 @@
 
 ## 1. 设置环境变量并创建 Harness
 
-若在 Cookbook 根目录执行过 `make preflight`，请先进入本场景目录，再加载 `../.env`：
+以下命令均请在 `connect/` 目录执行（若当前在 `managed-harness-cookbook/`，请先运行 `cd connect`）。若在 Cookbook 根目录执行过 `make preflight`，加载 `../.env` 前请先进入本场景目录：
 
 ```bash
-cd connect
 set -a
 source ../.env
 set +a
@@ -58,7 +57,7 @@ HARNESS_ID=$(python3 ../scripts/resources.py create connect harness \
 agr harness endpoint "$HARNESS_ID" --region "$AGR_REGION" --check -o text
 ```
 
-`Check` 一行应为 `reachable in <n>ms`。
+`Check` 一行应为 `reachable in <n>ms`。若发布后立刻执行 `--check` 返回短暂的 HTTP 429（`ACP_HTTP_ERROR` 且含 `deployment_capacity_exhausted`），请等待数秒后重试该命令。
 
 ## 2. `prompt`：多轮对话
 
@@ -446,5 +445,5 @@ rm -f acp.env
 | `agr harness web` 返回 `WEB_READY_FAILED`，且 `Failure.Details.HTTPStatus=429` | 命令在打开浏览器前退出，不会自动重试 HTTP 429。请等待数秒后重新运行 `agr harness web` |
 | 其他 `WEB_READY_FAILED` 错误 | 请检查返回的 HTTP 状态或网络连通性。如果是 HTTP 401 或 403，请检查 Deployment 访问权限并获取新 Token |
 | `endpoint --check`、`prompt` 或 `acp` 返回 `ACP_HTTP_ERROR`，并报告 HTTP 429 和 `deployment_capacity_exhausted` | 实例启动期间 Deployment 容量可能暂时耗尽。请等待数秒后重试 ACP 请求 |
-| `harness create --wait` 或 `revision publish --wait` 返回 `WAIT_TIMEOUT` | 请执行 `agr harness revision get`。若状态为 `PUBLISHING`，用 `agr harness revision publish "$HARNESS_ID" <revision> --region "$AGR_REGION" --wait` 继续等待。若状态为 `PUBLISH_FAILED`，请查看 `Status reason`，修复问题后重新发布同一修订 |
+| `harness create --wait` 或 `revision publish --wait` 返回 `WAIT_TIMEOUT` | 若 `resources.py create ... --wait` 非零退出导致 `$HARNESS_ID` 为空，请先恢复：`HARNESS_ID=$(python3 ../scripts/resources.py get connect HarnessId) && export HARNESS_ID`。再执行 `agr harness revision get "$HARNESS_ID" 1`。若状态为 `PUBLISHING`，用 `agr harness revision publish "$HARNESS_ID" <revision> --region "$AGR_REGION" --wait` 继续等待。若状态为 `PUBLISH_FAILED`，请查看 `Status reason`，修复问题后重新发布同一修订 |
 | `BROWSER_OPEN_FAILED` | CLI 无法在那台机器上启动浏览器。使用 `--no-open --show-token`，将 `AccessURL` 复制到浏览器打开 |

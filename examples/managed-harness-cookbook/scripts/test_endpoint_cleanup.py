@@ -32,6 +32,7 @@ class EndpointCleanupTests(unittest.TestCase):
         self.assertIsNotNone(self.make, "make is required to test the cleanup target")
         self.env = {**os.environ, "PATH": str(self.bin), "AGR_REGION": "ap-shanghai",
                     "FAKE_ROOT": str(self.root), "TENCENTCLOUD_SECRET_ID": "fixture-original-id"}
+        self.env.pop("AGR_UNSTABLE_PREVIEW", None)
         self.env.pop("AGR_CLOUD_ENDPOINT", None)
         self.env.pop("AGR_AUTH.SECRET_ID", None)
         agr = self.bin / "agr"
@@ -53,6 +54,10 @@ if "--cloud-endpoint" in args:
 with (root / "trace.jsonl").open("a") as stream:
     stream.write(json.dumps({"Command": args[:2], "Args": args, "Endpoint": endpoint,
                              "EnvLoaded": os.environ.get("CLEANUP_ENV_LOADED")}) + "\\n")
+if args[0] in ("harness", "model-provider") and os.environ.get("AGR_UNSTABLE_PREVIEW") != "1":
+    print(json.dumps({"Status": "failed", "Failure": {"Code": "INVALID_USAGE", "Kind": "usage",
+                                                      "Message": "unknown command " + args[0]}}))
+    sys.exit(2)
 if args[:2] == ["config", "show"]:
     data = {} if os.environ.get("FAKE_BAD_CONFIG") else {
         "ConfigFile": str(auth_file), "Loaded": auth_file.is_file(),
@@ -68,6 +73,9 @@ if args[:2] == ["model-provider", "create"]:
 if not remote.exists() or json.loads(remote.read_text()) != [endpoint, secret_id]:
     print(json.dumps({"Status": "failed", "Failure": {"Code": "ResourceNotFound.ModelProviderNotFound", "Kind": "not_found"}}))
     sys.exit(1)
+if args[:2] == ["harness", "get"]:
+    print(json.dumps({"Status": "succeeded", "Data": {"Harness": {"ResourceInfo": {"ToolId": "sdt-owned"}}}}))
+    sys.exit(0)
 if args[:2] == ["model-provider", "delete"]:
     remote.unlink()
 print(json.dumps({"Status": "succeeded", "Data": {}}))
@@ -111,9 +119,21 @@ print(json.dumps({"Status": "succeeded", "Data": {}}))
         self.assertEqual(result.returncode, 0, result.stderr)
         return calls
 
-    def test_direct_cleanup_keeps_the_creation_endpoint_in_a_fresh_terminal(self):
+    def test_both_cleanup_entries_keep_the_creation_endpoint_in_a_fresh_terminal(self):
+        for entry in ("direct", "make"):
+            with self.subTest(entry=entry):
+                self.create()
+                self.assert_cleaned_at("fixture.example.test", entry)
+
+    def test_get_refreshes_harness_bindings_in_a_fresh_terminal(self):
         self.create()
-        self.assert_cleaned_at("fixture.example.test", "direct")
+        state = json.loads(self.state.read_text())
+        state["HarnessId"] = "hns-owned"
+        self.state.write_text(json.dumps(state))
+        result = self.run_helper("get", "simple", "ToolId")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "sdt-owned")
+        self.assertEqual(json.loads(self.trace.read_text().splitlines()[-1])["Command"], ["harness", "get"])
 
     def test_make_cleanup_loads_env_and_keeps_the_creation_endpoint(self):
         self.create()
@@ -205,6 +225,7 @@ print(json.dumps({"Status": "succeeded", "Data": {}}))
         result = self.run_helper("create", "simple", "model-provider", "--name", "review")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("cloud_endpoint", result.stderr)
+        self.assertIn("agr v0.9.0+ with AGR_UNSTABLE_PREVIEW=1", result.stderr)
         self.assertFalse(self.state.exists())
         self.assertFalse(self.remote.exists())
         calls = [json.loads(line)["Command"] for line in self.trace.read_text().splitlines()]

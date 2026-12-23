@@ -31,6 +31,8 @@
 
 ## 1. 设置环境变量并创建 Session Space
 
+以下命令均请在 `scaling-session/` 目录执行（若当前在 `managed-harness-cookbook/`，请先运行 `cd scaling-session`）：
+
 ```bash
 set -a
 source ../.env

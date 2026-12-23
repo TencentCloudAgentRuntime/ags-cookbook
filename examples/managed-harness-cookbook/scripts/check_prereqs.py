@@ -51,7 +51,7 @@ def agr(command, region):
     try:
         reply = json.loads(result.stdout)
     except (ValueError, UnicodeError):
-        raise RuntimeError(f"agr {command} returned invalid JSON. Check the preview CLI and run agr doctor.") from None
+        raise RuntimeError(f"agr {command} returned invalid JSON. Check agr v0.9.0+ with AGR_UNSTABLE_PREVIEW=1 and run agr doctor.") from None
     if result.returncode or reply.get("Status") != "succeeded":
         failure = reply.get("Failure") or {}
         code = error_code(failure.get("Code"))

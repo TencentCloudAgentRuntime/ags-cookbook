@@ -36,14 +36,20 @@ def missing(reply):
 
 
 def execute(region, args):
+    env = dict(os.environ)
+    preview = env.get("AGR_UNSTABLE_PREVIEW")
+    if preview and preview != "1":
+        raise RuntimeError("Unsupported AGR_UNSTABLE_PREVIEW setting for this helper with agr v0.9.0+. "
+                           "Unset it or set AGR_UNSTABLE_PREVIEW=1.")
+    env["AGR_UNSTABLE_PREVIEW"] = "1"
     command = ["agr", *args, "--region", region, "-o", "json", "--non-interactive"]
-    if endpoint := os.environ.get("AGR_CLOUD_ENDPOINT"):
+    if endpoint := env.get("AGR_CLOUD_ENDPOINT"):
         command.extend(["--cloud-endpoint", endpoint])
-    result = subprocess.run(command, text=True, stdout=subprocess.PIPE)
+    result = subprocess.run(command, env=env, text=True, stdout=subprocess.PIPE)
     try:
         reply = json.loads(result.stdout)
     except json.JSONDecodeError:
-        raise RuntimeError("agr did not return a JSON envelope; check the preview CLI and run agr doctor.") from None
+        raise RuntimeError("agr did not return a JSON envelope; check agr v0.9.0+ with AGR_UNSTABLE_PREVIEW=1 and run agr doctor.") from None
     return result.returncode, reply
 
 
@@ -82,7 +88,7 @@ def current_settings(region):
     values = data.get("Values", {})
     endpoint = values.get("cloud_endpoint", {}).get("Value")
     if not isinstance(endpoint, str) or not endpoint.strip():
-        raise RuntimeError("agr config show returned no cloud_endpoint; check the preview CLI configuration.")
+        raise RuntimeError("agr config show returned no cloud_endpoint; check agr v0.9.0+ with AGR_UNSTABLE_PREVIEW=1.")
     auth = values.get("secret_id", {})
     source = (data.get("Auth") or {}).get("SecretIdSource") or auth.get("Source")
     if auth.get("Present") is False or not source:
@@ -162,14 +168,15 @@ def bindings(region, state, path):
         save(path, state)
 
 
-def create(args, path, state):
-    region = os.environ.get("AGR_REGION", "")
-    if not region:
-        raise RuntimeError("Load managed-harness-cookbook/.env before creating resources.")
-    for flag in args.flags:
+def validate_create_flags(flags):
+    name = "<inspect agr list>"
+    index = 0
+    while index < len(flags):
+        flag = flags[index]
+        index += 1
         if flag == "--":
             raise RuntimeError("Do not pass '--' to the create helper; pass only flags supported by agr create.")
-        key = flag.partition("=")[0]
+        key, separator, value = flag.partition("=")
         # -n and -t take values, which can contain h (for example, -nharness).
         short_help = key.startswith("-") and not key.startswith(("--", "-n", "-t")) and "h" in key
         if short_help or key.startswith("-o") or key in (
@@ -178,6 +185,24 @@ def create(args, path, state):
         ):
             raise RuntimeError("Use agr directly for dry-run, skeletons or help. The helper supplies region, endpoint and JSON output; "
                                "configure the endpoint and credentials before creating resources.")
+        # These are the remaining boolean flags on the supported agr v0.9.0 create commands.
+        if key in ("--wait", "--non-interactive", "--no-color", "--debug"):
+            continue
+        if not separator and (key.startswith("--") or key in ("-n", "-t")) and index < len(flags):
+            value = flags[index]
+            index += 1
+        if key in ("--name", "-n"):
+            name = value
+        elif flag.startswith("-n"):
+            name = flag[2:]
+    return name
+
+
+def create(args, path, state):
+    region = os.environ.get("AGR_REGION", "")
+    if not region:
+        raise RuntimeError("Load managed-harness-cookbook/.env before creating resources.")
+    name = validate_create_flags(args.flags)
     if state:
         recorded_endpoint(state)
         recorded_fingerprint(state)
@@ -201,15 +226,6 @@ def create(args, path, state):
     state["CredentialFingerprint"] = fingerprint
     os.environ["AGR_CLOUD_ENDPOINT"] = endpoint
     os.environ["TENCENTCLOUD_SECRET_ID"] = secret_id
-    name = "<inspect agr list>"
-    for index, flag in enumerate(args.flags):
-        key, separator, value = flag.partition("=")
-        if key in ("--name", "-n"):
-            if separator:
-                name = value
-            elif index + 1 < len(args.flags):
-                name = args.flags[index + 1]
-            break
     state["Pending"] = {"Resource": args.resource, "Name": name}
     save(path, state)
     print(f"Creating {args.resource} in {region}...", file=sys.stderr)
@@ -367,8 +383,8 @@ def main():
         child = sub.add_parser(command, epilog=examples[command])
         child.add_argument("scenario", choices=SCENARIOS)
         if command == "create":
-            child.add_argument("resource", choices=RESOURCES)
-            child.add_argument("flags", nargs=argparse.REMAINDER)
+            # Include the resource in REMAINDER so argparse preserves a leading '--' in the flags.
+            child.add_argument("create_args", nargs=argparse.REMAINDER, metavar="{" + ",".join(RESOURCES) + "} ...")
         elif command == "get":
             child.add_argument("field", choices=("HarnessId", "ModelProviderId", "ToolId", "DeploymentId", "SpaceId", "ProviderId"))
         else:
@@ -376,6 +392,10 @@ def main():
             mode.add_argument("--yes", action="store_true")
             mode.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
+    if args.command == "create":
+        if not args.create_args or args.create_args[0] not in RESOURCES:
+            parser.error("Choose a resource: " + ", ".join(RESOURCES))
+        args.resource, *args.flags = args.create_args
     with state_file(args.scenario) as (path, state):
         if args.command == "create":
             create(args, path, state)

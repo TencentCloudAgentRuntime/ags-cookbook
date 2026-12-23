@@ -118,7 +118,7 @@ Updated:         <masked-time>
 ## 3. 在工具市场中查找 `GitHub` 和 `AGS 代码执行`
 
 ```bash
-agr harness tool list --region "$AGR_REGION" --type mcp
+agr harness tool list --region "$AGR_REGION" --type mcp --all
 ```
 
 ```text
@@ -128,7 +128,7 @@ mcp   AGS 代码执行     MARKETPLACE/rec-********/rv-********  <version>      
 ...
 ```
 
-两个服务都需要你自己的凭据，且均已在当前地域上架（列表可能包含较多服务且顺序不固定，可将上面命令接 `| grep -E 'GitHub|AGS 代码执行'` 快速定位）。上表 `REFERENCE` 列的格式为 `MARKETPLACE/<record-id>/<version-id>`——把各自中间那段 `rec-...` 填入下面两行，然后查看详情：
+两个服务都需要你自己的凭据，且均已在当前地域上架（列表可能包含较多服务且顺序不固定；`--all` 可避免默认分页截断）。可将上面命令接 `| grep -E 'GitHub|AGS 代码执行'` 快速定位。上表 `REFERENCE` 列的格式为 `MARKETPLACE/<record-id>/<version-id>`——把各自中间那段 `rec-...` 填入下面两行，然后查看详情：
 
 ```bash
 export GITHUB_RECORD_ID='rec-replace-me'

@@ -17,10 +17,9 @@ Sample output masks real values.
 
 ## 1. Set environment variables and create the harness
 
-Run commands from this scenario directory. If you ran `make preflight SCENARIO=revisions` in the cookbook root, change into `revisions` before loading `.env`:
+Run all commands below from the `revisions/` directory. If you are in `managed-harness-cookbook/`, run `cd revisions` first.
 
 ```bash
-cd revisions
 set -a
 source ../.env
 set +a
@@ -49,6 +48,15 @@ HARNESS_ID=$(python3 ../scripts/resources.py create revisions harness \
   --security-group-id "$HARNESS_SECURITY_GROUP_ID" \
   --wait) && export HARNESS_ID
 ```
+
+If creation returns `WAIT_TIMEOUT` or `WAIT_FAILED`, the shell variable `HARNESS_ID` may be empty. Recover the saved ID from the local state file before checking revision 1. Do not create another harness.
+
+```bash
+HARNESS_ID=$(python3 ../scripts/resources.py get revisions HarnessId) && export HARNESS_ID &&
+agr harness revision get "$HARNESS_ID" 1 --region "$AGR_REGION"
+```
+
+If the status is still `PUBLISHING`, run `agr harness revision publish "$HARNESS_ID" 1 --region "$AGR_REGION" --wait` to continue waiting. If the status is `PUBLISH_FAILED`, read `Status reason` and resolve the issue before retrying publication.
 
 After revision 1 is published, read the saved Tool ID for the later instance checks:
 
@@ -99,7 +107,7 @@ if stop != "end_turn":
     if reply is not None:
         print(f"Reply: {reply!r}", file=sys.stderr)
     sys.exit(1)
-if reply != expected:
+if (reply or "").strip() != expected:
     print(f"Expected revision marker {expected!r}, got {reply!r}", file=sys.stderr)
     sys.exit(1)
 
@@ -389,7 +397,8 @@ rm -f prompt.md
 | --- | --- |
 | `harness update` or `revision create` returns `ResourceInUse` | A revision of this harness is publishing. Wait with `agr harness status` until `PUBLISHING` ends |
 | `--wait` returns `WAIT_PREEMPTED` | Another revision finished publishing first, and this one became `SUPERSEDED`. Check the live revision with `agr harness status` before republishing |
-| `--wait` returns `WAIT_TIMEOUT` | Run `agr harness revision get` for the revision. If still `PUBLISHING`, retry `agr harness revision publish ... --wait`. If `PUBLISH_FAILED`, read `Status reason`. Do not create another revision while publishing continues |
+| Harness creation returns `WAIT_TIMEOUT` or `WAIT_FAILED` | Recover the ID with `HARNESS_ID=$(python3 ../scripts/resources.py get revisions HarnessId) && export HARNESS_ID`, then run `agr harness revision get "$HARNESS_ID" 1`. If still `PUBLISHING`, run `agr harness revision publish "$HARNESS_ID" 1 --wait`. If `PUBLISH_FAILED`, read `Status reason` and resolve the issue first |
+| Publishing a later revision with `--wait` returns `WAIT_TIMEOUT` | Run `agr harness revision get` for the revision. If still `PUBLISHING`, retry `agr harness revision publish ... --wait`. If `PUBLISH_FAILED`, read `Status reason`. Do not create another revision while publishing continues |
 | `probe_revision` or `endpoint --check` returns `ACP_HTTP_ERROR` (`429`, `deployment_capacity_exhausted`) after publish | Wait a few seconds for the first instance to finish starting, then retry |
 | `model-provider update` fails to remove a model | A harness draft still selects that model. Remove it with `harness update --model` first |
 | `model-provider delete` returns `ResourceInUse` | A harness or one of its kept revisions still references the provider. Delete the harness first |

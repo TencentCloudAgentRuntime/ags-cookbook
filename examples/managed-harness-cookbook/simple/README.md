@@ -179,7 +179,7 @@ agr harness revision publish "$HARNESS_ID" 1 --region "$AGR_REGION" --wait
 
 If `--wait` returns `WAIT_TIMEOUT`, the service may still be publishing. Check the revision status with `agr harness revision get "$HARNESS_ID" 1 --region "$AGR_REGION"`. When the status is still `PUBLISHING`, continue waiting with `agr harness revision publish "$HARNESS_ID" 1 --region "$AGR_REGION" --wait`. When the status is `PUBLISH_FAILED`, read `Status reason` and follow the guidance above.
 
-If the subnet, VPC, region, or security group is incorrect, follow **step 7** to clean up the failed Harness and its recorded resources before editing `../.env`. The saved initialization settings cannot be changed with `harness update`, so you need a new Harness. For `ResourceInsufficient.HAVIPQuota`, also complete step 7 first, then select a VPC with available HAVIP capacity or request a quota increase.
+If the subnet, VPC, region, `--role-arn`, or security group is incorrect, follow **step 7** to clean up the failed Harness and its recorded resources before editing `../.env`. The saved initialization settings cannot be changed with `harness update`, so you need a new Harness. For `ResourceInsufficient.HAVIPQuota`, also complete step 7 first, then select a VPC with available HAVIP capacity or request a quota increase.
 
 After correcting `../.env`, reload it from the `simple` directory with `set -a; source ../.env; set +a` and run `(cd .. && make preflight SCENARIO=simple)`. Once preflight passes, restart at **step 3** to register the model provider and create the new Harness.
 

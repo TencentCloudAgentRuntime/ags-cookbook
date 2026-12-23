@@ -17,10 +17,9 @@
 
 ## 1. 设置环境变量并创建 Harness
 
-在本场景目录中执行命令。若在 Cookbook 根目录执行过 `make preflight SCENARIO=revisions`，请先进入 `revisions` 再加载 `.env`：
+请在 `revisions/` 目录下执行以下所有命令。如果当前位于 `managed-harness-cookbook/`，请先执行 `cd revisions`。
 
 ```bash
-cd revisions
 set -a
 source ../.env
 set +a
@@ -49,6 +48,15 @@ HARNESS_ID=$(python3 ../scripts/resources.py create revisions harness \
   --security-group-id "$HARNESS_SECURITY_GROUP_ID" \
   --wait) && export HARNESS_ID
 ```
+
+如果创建命令返回 `WAIT_TIMEOUT` 或 `WAIT_FAILED`，当前终端中的 `HARNESS_ID` 可能为空。请先从本地状态文件恢复已保存的 ID，再检查修订 1 的状态。请勿重复创建 Harness。
+
+```bash
+HARNESS_ID=$(python3 ../scripts/resources.py get revisions HarnessId) && export HARNESS_ID &&
+agr harness revision get "$HARNESS_ID" 1 --region "$AGR_REGION"
+```
+
+如果状态仍为 `PUBLISHING`，请运行 `agr harness revision publish "$HARNESS_ID" 1 --region "$AGR_REGION" --wait` 继续等待。如果状态为 `PUBLISH_FAILED`，请根据 `Status reason` 排查并解决问题后再重试发布。
 
 修订 1 发布成功后，读取已保存的 Tool ID，后续查询实例时会用到：
 
@@ -99,7 +107,7 @@ if stop != "end_turn":
     if reply is not None:
         print(f"Reply: {reply!r}", file=sys.stderr)
     sys.exit(1)
-if reply != expected:
+if (reply or "").strip() != expected:
     print(f"Expected revision marker {expected!r}, got {reply!r}", file=sys.stderr)
     sys.exit(1)
 
@@ -389,7 +397,8 @@ rm -f prompt.md
 | --- | --- |
 | `harness update` 或 `revision create` 返回 `ResourceInUse` | 同一个 Harness 有修订正在发布。用 `agr harness status` 等待 `PUBLISHING` 结束后再修改 |
 | `--wait` 返回 `WAIT_PREEMPTED` | 等待期间另一个修订先发布完成，当前修订变为 `SUPERSEDED`。用 `agr harness status` 确认线上修订，再决定是否重新发布 |
-| `--wait` 返回 `WAIT_TIMEOUT` | 执行 `agr harness revision get` 查看修订。若仍为 `PUBLISHING`，重试 `agr harness revision publish ... --wait`；若为 `PUBLISH_FAILED`，读取 `Status reason`。服务端仍在发布时不要重复创建修订 |
+| 创建 Harness 时返回 `WAIT_TIMEOUT` 或 `WAIT_FAILED` | 先执行 `HARNESS_ID=$(python3 ../scripts/resources.py get revisions HarnessId) && export HARNESS_ID` 恢复 ID，再执行 `agr harness revision get "$HARNESS_ID" 1`。若仍为 `PUBLISHING`，执行 `agr harness revision publish "$HARNESS_ID" 1 --wait` 继续等待。若为 `PUBLISH_FAILED`，请先查看 `Status reason` 并解决问题 |
+| 发布后续修订时 `--wait` 返回 `WAIT_TIMEOUT` | 执行 `agr harness revision get` 查看修订。若仍为 `PUBLISHING`，重试 `agr harness revision publish ... --wait`；若为 `PUBLISH_FAILED`，读取 `Status reason`。服务端仍在发布时不要重复创建修订 |
 | 发布后 `probe_revision` 或 `endpoint --check` 返回 `ACP_HTTP_ERROR`（`429` / `deployment_capacity_exhausted`） | 首个实例可能仍在启动，等待数秒后重试 |
 | `model-provider update` 移除模型失败 | 该模型仍被某个 Harness 草稿选择。先用 `harness update --model` 去掉它 |
 | `model-provider delete` 返回 `ResourceInUse` | 仍有 Harness 或其保留的修订引用该提供方。先删除 Harness |

@@ -31,6 +31,8 @@ Sample output masks real values.
 
 ## 1. Set environment variables and create a session space
 
+Run all commands below from the `scaling-session/` directory (if you are in `managed-harness-cookbook/`, run `cd scaling-session` first):
+
 ```bash
 set -a
 source ../.env

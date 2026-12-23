@@ -33,6 +33,8 @@ Other types, such as A2A, cannot be referenced by a harness.
 
 ## 1. Set environment variables and create the harness
 
+Run all commands below from the `tool-market/` directory. If you are in `managed-harness-cookbook/`, run `cd tool-market` first.
+
 ```bash
 set -a
 source ../.env
@@ -168,7 +170,7 @@ Header:       Authorization: Bearer {access_token}  (you must set it)
 
 Add to a harness (on update the list replaces the current one; repeat the items to keep):
   agr harness update <harness-id> --mcp github=MARKETPLACE/rec-********/rv-******** --mcp-credential github=<credential-provider-id>/<user-id>/<scope> --mcp-header 'github:Authorization=Bearer ${credential}'
-Store the secret first: 'agr credential provider create --type SecretMultiUser', then 'agr credential secret set'.
+Store the secret first: 'agr credential provider create --type SecretMultiUser', then 'agr credential secret set --scope <scope>'.
 ```
 
 The market declares the header as `Bearer {access_token}`, and the variable has no default, so you must supply it. Storing the token as a managed credential is recommended: the harness then keeps only a reference to it.
@@ -222,40 +224,57 @@ agr harness revision create "$HARNESS_ID" --region "$AGR_REGION" --publish --wai
 
 With `pi@1.3.0` and the official GitHub MCP server, `X-MCP-Tools` scopes the exposed toolset so the model sees a compact, least-privilege list instead of every GitHub MCP tool.
 
-After publishing revision 3, pause requests to this dedicated harness. The following commands delete all running instances of its Tool, including any that still use revision 2. If listing or deletion fails, verification stops. A successful check prints the branch count only after confirming a completed `mcp__github__list_branches` call in `Data.ToolCalls`.
+After publishing revision 3, pause requests to this dedicated harness. The following commands delete all running instances of its Tool, including any that still use revision 2. If listing, deletion, or the prompt fails, the check reports the error on stderr and stops. It prints the branch count only when `Data.StopReason` is `end_turn` and there is a completed `mcp__github__list_branches` call in `Data.ToolCalls`.
 
 ```bash
 remove_old_instances() {
   local instances ids instance_id
   : "${HARNESS_TOOL_ID:?Set HARNESS_TOOL_ID to the dedicated Tool ID from step 1}"
-  instances=$(agr instance list --tool-id "$HARNESS_TOOL_ID" --region "$AGR_REGION" --all -o json) || return 1
+  instances=$(run_agr instance list --tool-id "$HARNESS_TOOL_ID" --all) || return 1
   ids=$(python3 -c '
 import json, sys
-env = json.load(sys.stdin)
-if env.get("Status") != "succeeded":
-    sys.exit(env.get("Failure") or "Instance listing failed")
-for item in env["Data"]["Items"] or []:
+for item in json.load(sys.stdin)["Items"] or []:
     if item["Status"] == "RUNNING":
         print(item["InstanceId"])
 ' <<< "$instances") || return 1
   while IFS= read -r instance_id; do
     [ -n "$instance_id" ] || continue
-    agr instance delete "$instance_id" --region "$AGR_REGION" --yes --wait || return 1
+    run_agr instance delete "$instance_id" --yes --wait >/dev/null || return 1
   done <<< "$ids"
 }
 
+run_agr() {
+  python3 - "$@" <<'PY'
+import json, os, subprocess, sys
+
+cmd = ["agr", *sys.argv[1:], "--region", os.environ["AGR_REGION"], "-o", "json"]
+result = subprocess.run(cmd, stdout=subprocess.PIPE, text=True)
+try:
+    env = json.loads(result.stdout)
+except json.JSONDecodeError as exc:
+    sys.exit(f"{' '.join(cmd[:3])} returned invalid JSON: {exc}")
+if result.returncode or env.get("Status") != "succeeded":
+    failure = env.get("Failure") or {}
+    for key in ("Code", "Message", "Hint"):
+        print(f"Failure.{key}: {failure.get(key) or 'unavailable'}", file=sys.stderr)
+    sys.exit(1)
+print(json.dumps(env.get("Data")))
+PY
+}
+
 remove_old_instances &&
-result=$(agr harness prompt "$HARNESS_ID" --region "$AGR_REGION" -o json \
+result=$(run_agr harness prompt "$HARNESS_ID" \
   'Use the github MCP server to list branches on facebook/react and reply with only the branch count as a number.') &&
 python3 -c '
 import json, sys
-env = json.load(sys.stdin)
-if env.get("Status") != "succeeded":
-    sys.exit(env.get("Failure") or "Prompt failed")
-data = env["Data"]
-if not any(call.get("Title") == "mcp__github__list_branches" and call.get("Status") == "completed"
-           for call in data.get("ToolCalls") or []):
-    sys.exit("No completed mcp__github__list_branches call found")
+data = json.load(sys.stdin) or {}
+stop = data.get("StopReason")
+calls = data.get("ToolCalls") or []
+if stop != "end_turn" or not any(call.get("Title") == "mcp__github__list_branches" and
+                                 call.get("Status") == "completed" for call in calls):
+    print(f"StopReason: {stop!r}", file=sys.stderr)
+    print(f"ToolCalls: {calls!r}", file=sys.stderr)
+    sys.exit(1)
 print(data["Reply"])
 ' <<< "$result"
 ```
