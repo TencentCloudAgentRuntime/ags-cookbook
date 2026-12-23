@@ -65,6 +65,7 @@ DSH 产生会话记录  →  持久化插件写入云端  →  SessionSpace 中�
 | --- | --- | --- |
 | DSH 会话 header | `State.CustomState.dshHeader` | 插件据此识别 DSH 会话并重建元数据 |
 | fork 继承的记录数 | `State.CustomState.dshInheritedEventCount` | 仅 fork 出的会话写入，记录从父会话继承的记录数 |
+| fork 初始日志条数 | `State.CustomState.dshForkEventCount` | 新建非空分叉时记录预计写入的总条数，包含继承标记和自动补齐的收尾事件。日志不完整时拒绝恢复。 |
 | 原始 DSH 事件 | Event 的 `Extensions.dshEvent` | 插件据此原样重建会话日志 |
 | Event ID | `dsh-<会话 ID>-<序号>` | 重试写入时，Session 服务按此识别重复请求 |
 | 消息正文和推理内容 | `Content.Parts`，推理内容标记为 Thought | 便于其他系统直接读取，DSH 恢复时不使用 |

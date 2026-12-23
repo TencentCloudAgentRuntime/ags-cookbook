@@ -118,6 +118,37 @@ class DshRpcTests(unittest.TestCase):
 
 
 class RecoveryEvidenceTests(unittest.TestCase):
+    def test_fork_requires_exact_parent_prefix_and_tagged_marker(self):
+        parent = [{"seq": i, "data": {"value": i}} for i in range(3)]
+        marker = {"seq": 2, "type": "session/end-seed", "data": {"inherited": True}}
+        valid = parent[:2] + [marker]
+        for case, count, child, minimum in [
+            ("short count", 1, parent[:1], 0),
+            ("short prefix", 2, parent[:1], 0),
+            ("wrong content", 2, [parent[0], {"seq": 1}, marker], 0),
+            ("missing marker", 2, parent[:2], 0),
+            ("untagged marker", 2, parent[:2] + [dict(marker, data={})], 0),
+            ("missing closer", 2, valid, 4),
+            ("valid", 2, valid, 3),
+        ]:
+            with self.subTest(case=case):
+                demo = mock.Mock(key={}, agent_id="")
+                demo.fork.return_value = {"sessionId": "child"}
+                demo.cloud.return_value = {"Session": {"State": {"CustomState": {
+                    "dshHeader": {"id": "child", "isSeeded": True, "parentSession": "parent"},
+                    "dshInheritedEventCount": count, "dshForkEventCount": minimum,
+                }}}}
+                demo.events.side_effect = {"parent": parent, "child": child}.__getitem__
+                path = mock.Mock()
+                path.read_text.return_value = json.dumps({"sessionId": "parent", "completedSeq": 1})
+                if case == "valid":
+                    Demo.fork_verify(demo, path)
+                    path.write_text.assert_called_once()
+                else:
+                    with self.assertRaises(RuntimeError):
+                        Demo.fork_verify(demo, path)
+                    path.write_text.assert_not_called()
+
     def test_attempts_do_not_count_as_a_completed_persisted_turn(self):
         self.assertIsNone(completed_turn([{"seq": 0, "type": "assistant/attempt"}], -1))
 

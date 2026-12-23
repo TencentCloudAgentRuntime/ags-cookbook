@@ -226,11 +226,19 @@ class Demo:
         if header.get("id") != child_id or not header.get("isSeeded"):
             raise RuntimeError("Forked cloud Session is missing a seeded DSH header")
         inherited = int(custom_state.get("dshInheritedEventCount", 0))
-        if inherited <= 0:
-            raise RuntimeError(f"Forked cloud Session has invalid dshInheritedEventCount: {inherited}")
+        expected = state["completedSeq"] + 1  # atSeq is inclusive.
+        if inherited != expected or expected <= 0:
+            raise RuntimeError(f"Fork inherited {inherited} events, expected {expected}")
+        parent = self.events(parent_id)
         events = self.events(child_id)
-        if len(events) < inherited:
-            raise RuntimeError(f"Forked cloud Session persisted {len(events)} events, expected >= {inherited}")
+        if len(parent) < expected or events[:expected] != parent[:expected]:
+            raise RuntimeError("Forked cloud Session does not match the requested parent history")
+        minimum = int(custom_state.get("dshForkEventCount", 0))
+        if len(events) < minimum:
+            raise RuntimeError(f"Forked cloud Session persisted {len(events)} events, expected at least {minimum}")
+        marker = events[expected] if len(events) > expected else {}
+        if marker.get("type") != "session/end-seed" or marker.get("data", {}).get("inherited") is not True:
+            raise RuntimeError(f"Missing inherited session/end-seed at seq {expected}")
         state["forkSessionId"] = child_id
         state["forkCompletedSeq"] = events[-1]["seq"]
         path.write_text(json.dumps(state, indent=2))

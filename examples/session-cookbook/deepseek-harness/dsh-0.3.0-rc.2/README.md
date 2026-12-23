@@ -65,6 +65,7 @@ Besides the standard Session fields, the plugin uses these custom fields to stor
 | --- | --- | --- |
 | DSH conversation header | `State.CustomState.dshHeader` | Lets the plugin recognize DSH conversations and rebuild their metadata |
 | Records inherited by a fork | `State.CustomState.dshInheritedEventCount` | Written only for forked conversations: how many records came from the parent |
+| Initial fork log length | `State.CustomState.dshForkEventCount` | New non-empty forks record the expected length including the inherited marker and any synthetic closing events. Reopening a truncated fork fails. |
 | Original DSH event | `Extensions.dshEvent` on the Event | Lets the plugin rebuild the conversation log exactly |
 | Event ID | `dsh-<conversation ID>-<sequence number>` | On a retried write, the Session service uses it to recognize a duplicate request |
 | Message text and reasoning | `Content.Parts`, with reasoning marked as Thought | For other systems to read directly; not used when DSH restores |

@@ -1,7 +1,7 @@
 import { withSessionTitles, dshEventTitle } from './session-titles.js'
 import { installCloudTitleHints } from './cloud-title-hints.js'
 import z from '@deepseek-ai/schemastery'
-import { SESSION_FORMAT_VERSION, SessionLogOffset } from '@deepseek-ai/dsh-session'
+import { needsInheritedSeedMarker, SESSION_FORMAT_VERSION, SessionLogOffset } from '@deepseek-ai/dsh-session'
 import {
   SessionAlreadyExistsError,
   SessionAlreadyOwnedError,
@@ -41,6 +41,7 @@ function storedRecordFromSession(session) {
   if (!state.dshHeader) throw new Error(`Session ${session?.SessionId ?? '<unknown>'} has no DSH header`)
   return {
     meta: state.dshHeader,
+    forkEventCount: SessionLogOffset(state.dshForkEventCount ?? 0),
     inheritedEventCount: SessionLogOffset(state.dshInheritedEventCount ?? 0),
   }
 }
@@ -386,7 +387,7 @@ export class AgentRuntimeSessionHandle {
 
   async materialize() {
     if (this.state.materialized) return
-    await this.backend.createStoredSession(this.header, this.state.inheritedEventCount)
+    await this.backend.createStoredSession(this.header, this.state.inheritedEventCount, this.state.forkEventCount)
     this.state.materialized = true
     this.backend.tracker.materialized(this.id)
   }
@@ -627,6 +628,7 @@ export class AgentRuntimeSessionPersistence extends SessionPersistence {
     this.tracker.registerCreated(snapshot, inheritedEventCount)
     const handle = this.tracker.adopt(new AgentRuntimeSessionHandle(this, snapshot, 'write', {
       cursor: 0,
+      forkEventCount: seed?.length,
       materialized: false,
       inheritedEventCount,
       events: [],
@@ -801,7 +803,7 @@ export class AgentRuntimeSessionPersistence extends SessionPersistence {
       throw error
     }
     if (!this.ownsSession(session)) throw new Error(`Session ${id} belongs to another SESSION_AGENT_ID`)
-    const { meta, inheritedEventCount } = storedRecordFromSession(session)
+    const { meta, inheritedEventCount, forkEventCount } = storedRecordFromSession(session)
     assertStoredId(id, meta)
     assertVersion(meta)
     for (let index = 0; index < events.length; index += 1) {
@@ -812,13 +814,31 @@ export class AgentRuntimeSessionPersistence extends SessionPersistence {
         )
       }
     }
+    // AppendEvent writes one record at a time. A contiguous log can still be
+    // missing the inherited marker or the synthetic closers that follow it.
+    const minimum = Math.max(forkEventCount, inheritedEventCount)
+    if (events.length < minimum) {
+      throw new SessionPersistenceCorruptionError(
+        `Session ${id} has an incomplete fork log`,
+        { cause: new Error(`expected at least ${minimum} events, got ${events.length}`) },
+      )
+    }
     // Validation freezes message payloads only; handles share these events, so freeze them whole.
-    return { meta, inheritedEventCount, events: validateStoredEvents(meta, events).map(deepFreeze) }
+    const validated = validateStoredEvents(meta, events).map(deepFreeze)
+    if ((inheritedEventCount > 0 || forkEventCount > 0) &&
+        needsInheritedSeedMarker(meta, validated, inheritedEventCount)) {
+      throw new SessionPersistenceCorruptionError(
+        `Session ${id} has an invalid inherited prefix`,
+        { cause: new Error(`missing inherited session/end-seed at seq ${inheritedEventCount}`) },
+      )
+    }
+    return { meta, inheritedEventCount, events: validated }
   }
 
-  async createStoredSession(header, inheritedEventCount) {
+  async createStoredSession(header, inheritedEventCount, forkEventCount) {
     const state = {
       dshHeader: header,
+      ...(forkEventCount > 0 ? { dshForkEventCount: forkEventCount } : {}),
       ...(inheritedEventCount === 0 ? {} : { dshInheritedEventCount: inheritedEventCount }),
     }
     try {
@@ -832,7 +852,7 @@ export class AgentRuntimeSessionPersistence extends SessionPersistence {
       const existing = storedRecordFromSession(await this.describeSession(header.id))
       if (JSON.stringify(existing.meta) !== JSON.stringify(header)) throw new SessionAlreadyExistsError(header.id)
     }
-    this.recordCache().set(header.id, { meta: header, inheritedEventCount })
+    this.recordCache().set(header.id, { meta: header, inheritedEventCount, forkEventCount })
   }
 
   async appendEvents(id, events) {

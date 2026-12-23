@@ -9,7 +9,7 @@ import {
   SessionPersistenceNotFoundError,
   SessionReadOnlyError,
 } from '@deepseek-ai/dsh-session-persistence'
-import { SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
+import { buildForkSeed, SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
 
 const modulePath = process.env.PLUGIN_MODULE ?? './index.js'
 const { AgentRuntimeBackendTracker, AgentRuntimeSessionPersistence } = await import(modulePath)
@@ -405,7 +405,7 @@ test('seeded Sessions store their inherited prefix length', async () => {
 
   const handle = await persistence.create(seeded, { inheritedEventCount: 2 })
   assert.equal(handle.inheritedEventCount, 2)
-  await handle.append([turn(0), turn(1)])
+  await handle.append(buildForkSeed([turn(0), turn(1)], 1))
   await handle.close()
 
   assert.equal(JSON.parse(store.sessions.get('session-fork').State.CustomState).dshInheritedEventCount, 2)
@@ -519,8 +519,7 @@ test('create with parentSource persists complete fork history before resolving',
   const store = sessionStore()
   const persistence = backend(store)
   const seeded = header('session-fork-child', { isSeeded: true, parentSession: 'session-parent' })
-  const endSeed = { type: 'session/end-seed', seq: 2, time: 3, data: {} }
-  const forkEvents = [turn(0), turn(1), endSeed]
+  const forkEvents = buildForkSeed([turn(0), turn(1)], 1)
 
   const handle = await persistence.create(seeded, {
     inheritedEventCount: 2,
@@ -543,6 +542,36 @@ test('create with parentSource persists complete fork history before resolving',
   await reopened.close()
 })
 
+test('a fresh backend refuses forks interrupted before, at or after the inherited marker', async () => {
+  const events = buildForkSeed([turn(0), turn(1), turn(2, 2)], 2)
+  assert.ok(events.length > 4) // DSH closes the open turn after the marker.
+  for (const seq of [0, 1, 3, 4]) {
+    const store = sessionStore()
+    const child = header('partial', { isSeeded: true, parentSession: 'parent' })
+    store.failNext('AppendEvent', new Error('offline'), request =>
+      JSON.parse(request.Event.Extensions).dshEvent.seq === seq)
+    await assert.rejects(backend(store).create(child, {
+      inheritedEventCount: 3,
+      parentSource: { sessionId: 'parent', endSeq: 3, events },
+    }), /offline/)
+    assert.equal(store.sessions.get(child.id).events.length, seq)
+    const fresh = backend(store)
+    for (const access of ['read', 'write']) {
+      await assert.rejects(fresh.open(child.id, access), SessionPersistenceCorruptionError)
+    }
+    assert.equal(fresh.tracker.writers.has(child.id), false)
+  }
+})
+
+test('legacy fork logs require an inherited marker at the exact cut', async () => {
+  const store = sessionStore()
+  const child = header('legacy-fork', { isSeeded: true, parentSession: 'parent' })
+  const writer = await backend(store).create(child, { inheritedEventCount: 2 })
+  await writer.append([turn(0), turn(1), { type: 'session/end-seed', seq: 2, time: 3, data: {} }])
+  await writer.close()
+  await assert.rejects(backend(store).open(child.id, 'write'), SessionPersistenceCorruptionError)
+})
+
 test('create with empty parentSource materializes the header and failure releases ownership', async () => {
   const store = sessionStore()
   const persistence = backend(store)
@@ -556,13 +585,17 @@ test('create with empty parentSource materializes the header and failure release
   assert.equal(store.sessions.get('session-fork-empty').events.length, 0)
   await handle.close()
 
+  const reader = await backend(store).open(emptySeeded.id, 'read')
+  assert.deepEqual((await reader.read()).events, [])
+  await reader.close()
+
   // A failed fork write must close the handle and release the in-process writer claim.
   const failing = header('session-fork-fail', { isSeeded: true, parentSession: 'session-parent' })
   store.failNext('AppendEvent', new Error('cloud unavailable'))
   await assert.rejects(
     persistence.create(failing, {
       inheritedEventCount: 1,
-      parentSource: { sessionId: 'session-parent', endSeq: 1, events: [turn(0)] },
+      parentSource: { sessionId: 'session-parent', endSeq: 1, events: buildForkSeed([turn(0)], 0) },
     }),
     /cloud unavailable/,
   )
