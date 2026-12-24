@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Loading VSCode...</title>
+  <style>
+    body { margin: 0; background: #1e1e1e; display: flex; align-items: center; justify-content: center; height: 100vh; }
+    .msg { color: #ccc; font-family: sans-serif; font-size: 14px; }
+    .dot { animation: blink 1.2s infinite; }
+    @keyframes blink { 0%,80%,100%{opacity:0} 40%{opacity:1} }
+  </style>
+</head>
+<body>
+  <div class="msg">Loading<span class="dot">.</span><span class="dot" style="animation-delay:.2s">.</span><span class="dot" style="animation-delay:.4s">.</span></div>
+  <script>
+  (async function () {
+    // 1. 从 URL 提取 token
+    var token = new URLSearchParams(location.search).get('access_token');
+    if (!token) {
+      document.querySelector('.msg').textContent = 'Missing access_token.';
+      return;
+    }
+
+    // 降级：不支持 SW 时直接带 token 跳转
+    if (!('serviceWorker' in navigator)) {
+      location.replace('/vscode/?access_token=' + encodeURIComponent(token));
+      return;
+    }
+
+    try {
+      // 2. 注册 SW
+      var reg = await navigator.serviceWorker.register('/vscode-sw.js', { scope: '/' });
+
+      // 3. 等待 SW 进入 activated 状态
+      await new Promise(function (resolve) {
+        // 已经有 active SW 且没有 installing/waiting，说明是已注册的 SW 直接激活
+        if (reg.active && !reg.installing && !reg.waiting) {
+          resolve();
+          return;
+        }
+        var sw = reg.installing || reg.waiting;
+        if (!sw) { resolve(); return; }
+        sw.addEventListener('statechange', function handler() {
+          if (sw.state === 'activated') {
+            sw.removeEventListener('statechange', handler);
+            resolve();
+          }
+        });
+      });
+
+      // 4. 等待 SW 控制当前页面（clients.claim() 之后 controller 才会变非 null）
+      await new Promise(function (resolve) {
+        if (navigator.serviceWorker.controller) {
+          resolve();
+          return;
+        }
+        navigator.serviceWorker.addEventListener('controllerchange', function handler() {
+          navigator.serviceWorker.removeEventListener('controllerchange', handler);
+          resolve();
+        });
+      });
+
+      // 5. SW 已控制当前页面，把 token 存入 SW
+      await new Promise(function (resolve, reject) {
+        var channel = new MessageChannel();
+        channel.port1.onmessage = function (e) {
+          if (e.data === 'ok') resolve(); else reject(new Error(e.data));
+        };
+        navigator.serviceWorker.controller.postMessage(
+          { type: 'SET_TOKEN', token: token },
+          [channel.port2]
+        );
+      });
+
+      // 6. 跳转到 VSCode，SW 会自动拦截并追加 token
+      location.replace('/vscode/');
+
+    } catch (err) {
+      console.warn('SW setup failed, fallback:', err);
+      location.replace('/vscode/?access_token=' + encodeURIComponent(token));
+    }
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,2 @@
+#!/command/with-contenv bash
+exec /usr/share/novnc/utils/novnc_proxy --vnc localhost:$VNC_PORT --listen $NO_VNC_PORT > /tmp/novnc.log 2>&1

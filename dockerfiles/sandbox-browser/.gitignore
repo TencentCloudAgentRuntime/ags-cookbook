@@ -1,0 +1,3 @@
+# rootfs build artifacts
+*.rootfs.ext4
+*.rootfs.tar

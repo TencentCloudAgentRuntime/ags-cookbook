@@ -1,0 +1,183 @@
+upstream vnc_proxy {
+	server 127.0.0.1:6901;
+}
+
+server {
+	listen 9000;
+
+	# Global CORS settings. / 全局 CORS 配置。
+	add_header Access-Control-Allow-Origin $http_origin always;
+	add_header Access-Control-Allow-Methods * always;
+	add_header Access-Control-Allow-Headers * always;
+	add_header Access-Control-Expose-Headers * always;
+	add_header Access-Control-Allow-Credentials true always;
+
+	# Handle OPTIONS preflight requests. / 处理 OPTIONS 预检请求。
+	if ($request_method = 'OPTIONS') {
+		return 204;
+	}
+
+	# Health checks. / 健康检查。
+	location /ping {
+		add_header Content-Type application/json;
+		return 200 '{"status": "ok", "message": "pong"}';
+	}
+
+	location = /health {
+		proxy_pass http://127.0.0.1:49985/;
+		proxy_connect_timeout 3s;
+		proxy_read_timeout 5s;
+	}
+
+	# Home navigation page. / 首页导航。
+	location = / {
+		root /etc/nginx/static;
+		try_files /index.html =404;
+		add_header Content-Type "text/html; charset=utf-8";
+		add_header Cache-Control "no-cache";
+	}
+
+	# Browser: VNC / NoVNC. / 浏览器：VNC / NoVNC。
+	location /websockify {
+		proxy_http_version 1.1;
+		proxy_pass http://vnc_proxy/;
+		proxy_set_header Upgrade $http_upgrade;
+		proxy_set_header Connection "upgrade";
+		proxy_read_timeout 360s;
+		proxy_buffering off;
+		proxy_set_header Host $host;
+		proxy_set_header X-Real-IP $remote_addr;
+		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+		proxy_set_header X-Forwarded-Proto $scheme;
+	}
+
+	location /novnc/ {
+		proxy_pass http://localhost:6901/;
+		proxy_set_header Host $host;
+		proxy_http_version 1.1;
+		proxy_set_header Upgrade $http_upgrade;
+		proxy_set_header Connection "upgrade";
+		proxy_set_header X-Real-IP $remote_addr;
+		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+		proxy_set_header X-Forwarded-Proto $scheme;
+		# Inject the WebSocket patch script into HTML responses. / 将 WS patch 脚本注入所有 HTML 响应。
+		sub_filter '</head>' '<script src="/sandbox-inject.js?access_token=$arg_access_token"></script></head>';
+		sub_filter_once on;
+		sub_filter_types text/html;
+	}
+
+	location /cdp/ {
+		proxy_pass http://localhost:9222/;
+		proxy_set_header Host localhost:9222;
+		proxy_http_version 1.1;
+		proxy_set_header Upgrade $http_upgrade;
+		proxy_set_header Connection "upgrade";
+		proxy_set_header X-Real-IP $remote_addr;
+		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+		proxy_set_header X-Forwarded-Proto $scheme;
+		proxy_buffering off;
+		proxy_read_timeout 360s;
+		proxy_connect_timeout 60s;
+		proxy_send_timeout 60s;
+
+		# Rewrite WebSocket URLs in CDP responses for nested proxies and WSS. / 重写 CDP 响应中的 WebSocket URL，支持多层代理和 WSS。
+		set $websocket_host $http_host;
+		set $websocket_protocol ws;
+
+		if ($http_x_forwarded_host) {
+			set $websocket_host $http_x_forwarded_host;
+		}
+		if ($http_x_forwarded_proto = "https") {
+			set $websocket_protocol wss;
+		}
+		if ($scheme = "https") {
+			set $websocket_protocol wss;
+		}
+
+		sub_filter 'ws://localhost:9222' '$websocket_protocol://$websocket_host/cdp';
+		sub_filter_once off;
+		sub_filter_types application/json;
+	}
+
+	# Injected script for synchronous WS patching and SW registration. / 注入脚本：同步 WS patch + SW 注册。
+	location = /sandbox-inject.js {
+		root /etc/nginx/static;
+		add_header Content-Type "application/javascript";
+		add_header Cache-Control "no-cache, no-store, must-revalidate";
+	}
+
+	# Service Worker script, served from the root path. / Service Worker 脚本，必须从根路径可访问。
+	location = /vscode-sw.js {
+		root /etc/nginx/static;
+		add_header Content-Type "application/javascript";
+		add_header Service-Worker-Allowed "/";
+		add_header Cache-Control "no-cache, no-store, must-revalidate";
+	}
+
+	# Service Worker bootstrap page. / Service Worker 引导页。
+	location = /vscode-sw-boot.html {
+		root /etc/nginx/static;
+		add_header Content-Type "text/html; charset=utf-8";
+		add_header Cache-Control "no-cache, no-store, must-revalidate";
+	}
+
+	# Replace code-server's stub SW with our token-injecting inner SW. / 拦截 code-server 的 stub SW，替换为注入 token 的 inner SW。
+	# code-server registers ./_static/out/browser/serviceWorker.js with /vscode/ scope. / code-server 会注册 ./_static/out/browser/serviceWorker.js（scope /vscode/）。
+	# Its empty fetch handler can steal /vscode/ control and lose the token. / 它的空 fetch handler 会夺走 /vscode/ 页面控制权导致 token 丢失。
+	# Our inner SW shares the IndexedDB token and adds X-Access-Token. / 我们的 inner SW 共享 IndexedDB token，并添加 X-Access-Token。
+	location = /vscode/_static/out/browser/serviceWorker.js {
+		alias /etc/nginx/static/vscode-inner-sw.js;
+		add_header Content-Type "application/javascript";
+		add_header Service-Worker-Allowed "/vscode/";
+		add_header Cache-Control "no-cache, no-store, must-revalidate";
+	}
+
+	# VS Code server. / VS Code Server。
+	# Entry: /vscode-sw-boot.html?access_token=TOKEN installs SW then opens /vscode/. / 入口：访问该引导页安装 SW 后跳转到 /vscode/。
+	# The SW intercepts requests and carries the token, so nginx does not redirect here. / SW 会拦截请求并携带 token，因此这里不再 redirect。
+
+	# Serve font/icon assets directly from code-server to preserve Content-Type. / 字体和图标直接从 code-server 安装目录提供，以正确设置 Content-Type。
+	# URL format: /vscode/stable-xxx/static/<path> -> /usr/lib/code-server/lib/vscode/<path>. / URL 格式见左侧。
+	location ~ ^/vscode/[^/]+/static/(.+\.(ttf|woff2|woff|eot|svg|png|ico))$ {
+		alias /usr/lib/code-server/lib/vscode/$1;
+		add_header Cache-Control "public, max-age=31536000";
+		access_log off;
+	}
+
+	location /vscode/ {
+		proxy_pass http://localhost:8080/;
+		proxy_http_version 1.1;
+		proxy_set_header Upgrade $http_upgrade;
+		proxy_set_header Connection "upgrade";
+		proxy_set_header Host $host;
+		proxy_set_header X-Real-IP $remote_addr;
+		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+		proxy_set_header X-Forwarded-Proto $scheme;
+		proxy_read_timeout 360s;
+		# Remove code-server CSP so the SW-injected inline script can run. / 移除 code-server 的 CSP 头，允许 SW 注入的 inline script 执行。
+		proxy_hide_header Content-Security-Policy;
+		proxy_hide_header X-Content-Security-Policy;
+		proxy_hide_header X-WebKit-CSP;
+		# Inject the WS patch script into HTML responses; sub_filter needs proxy_buffering on. / 注入 WS patch 脚本到 HTML 响应，sub_filter 需要 proxy_buffering on。
+		sub_filter '</head>' '<script src="/sandbox-inject.js?access_token=$arg_access_token"></script></head>';
+		sub_filter_once on;
+		sub_filter_types text/html;
+	}
+
+	# WebShell (ttyd). / WebShell (ttyd)。
+	location /ttyd/ {
+		proxy_pass http://localhost:49984/;
+		proxy_http_version 1.1;
+		proxy_set_header Upgrade $http_upgrade;
+		proxy_set_header Connection "upgrade";
+		proxy_set_header Host $host;
+		proxy_set_header X-Real-IP $remote_addr;
+		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+		proxy_set_header X-Forwarded-Proto $scheme;
+		proxy_read_timeout 360s;
+		# Inject the WS patch script into HTML responses; sub_filter needs proxy_buffering on. / 注入 WS patch 脚本到 HTML 响应，sub_filter 需要 proxy_buffering on。
+		sub_filter '</head>' '<script src="/sandbox-inject.js?access_token=$arg_access_token"></script></head>';
+		sub_filter_once on;
+		sub_filter_types text/html;
+	}
+}

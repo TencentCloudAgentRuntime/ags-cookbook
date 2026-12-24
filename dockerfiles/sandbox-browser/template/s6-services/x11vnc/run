@@ -1,0 +1,2 @@
+#!/command/with-contenv bash
+exec x11vnc -display $DISPLAY -nopw -listen localhost -xkb -rfbport $VNC_PORT -forever -shared > /tmp/x11vnc.log 2>&1

@@ -1,0 +1,12 @@
+#!/command/with-contenv bash
+exec &>/tmp/chromium.log
+export HOME=/home/user
+exec s6-setuidgid user \
+    chromium \
+    --remote-debugging-port=9222 \
+    --window-size=1920,1080 \
+    --no-first-run \
+    --no-default-browser-check  \
+    --disable-features=VizDisplayCompositor \
+    --disable-dev-shm-usage \
+    about:blank

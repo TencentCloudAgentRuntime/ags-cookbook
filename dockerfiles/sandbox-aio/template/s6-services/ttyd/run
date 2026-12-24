@@ -1,0 +1,2 @@
+#!/command/with-contenv bash
+exec /usr/bin/ttyd --port 49984 --writable --cwd / bash > /tmp/ttyd.log 2>&1
