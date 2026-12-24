@@ -1,0 +1,3 @@
+#!/command/with-contenv bash
+export MATPLOTLIBRC=/root/.config/matplotlib/.matplotlibrc
+exec jupyter server --IdentityProvider.token="" > /tmp/jupyter.log 2>&1

@@ -1,0 +1,12 @@
+#!/bin/bash
+
+
+echo -n "C.UTF-8" > /run/s6/container_environment/LANG
+echo -n "C.UTF-8" > /run/s6/container_environment/LC_ALL
+echo -n ":1" > /run/s6/container_environment/DISPLAY
+echo -n "24" > /run/s6/container_environment/VNC_COL_DEPTH
+echo -n "1920x1080" > /run/s6/container_environment/VNC_RESOLUTION
+echo -n "9222" > /run/s6/container_environment/CDP_PORT
+echo -n "9000" > /run/s6/container_environment/NGINX_PORT
+echo -n "6901" > /run/s6/container_environment/NO_VNC_PORT
+echo -n "5901" > /run/s6/container_environment/VNC_PORT

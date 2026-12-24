@@ -1,0 +1,4 @@
+# Local build and test artifacts
+*.log
+*.test
+*.ext4

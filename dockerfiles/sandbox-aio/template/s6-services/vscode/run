@@ -1,0 +1,10 @@
+#!/command/with-contenv bash
+export HOME=/home/user
+exec s6-setuidgid user \
+    code-server \
+    --bind-addr 0.0.0.0:8080 \
+    --auth none \
+    --config /home/user/.config/code-server/config.yaml \
+    --user-data-dir /home/user/.local/share/code-server \
+    --trusted-origins "*" \
+    /home/user > /tmp/vscode.log 2>&1

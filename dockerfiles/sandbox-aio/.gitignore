@@ -1,0 +1,30 @@
+# Build artifacts
+*.tar.gz
+*.tar.xz
+
+# Local development
+.env
+.env.*
+*.local
+
+# Logs
+*.log
+logs/
+
+# Editor / IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# macOS
+.DS_Store
+__MACOSX/
+
+# Docker
+.docker/
+
+# Go test binaries
+*.test
+/test/vendor/

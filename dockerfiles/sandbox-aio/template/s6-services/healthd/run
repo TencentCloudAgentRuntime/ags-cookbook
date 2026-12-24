@@ -1,0 +1,2 @@
+#!/command/with-contenv bash
+exec python3 /usr/bin/healthd.py
