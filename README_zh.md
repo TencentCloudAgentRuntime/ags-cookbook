@@ -4,7 +4,7 @@
 
 ## 仓库内容
 
-- **skills/**：AGS 的参考 Agent Skill 示例；详见 [`skills/README.md`](./skills/README.md)
+- **skills/**：AGS Agent Skill 的迁移跳转说明（持续维护的 [`tencentags`](https://github.com/TencentCloudAgentRuntime/ags-cli/tree/main/skills/tencentags) Skill 位于 [`TencentCloudAgentRuntime/ags-cli`](https://github.com/TencentCloudAgentRuntime/ags-cli)）；详见 [`skills/README.md`](./skills/README.md)
 - **tutorials/**：SDK / Notebook 教程
 - **examples/**：可运行的浏览器、代码、移动端、Go、OSWorld 示例
 - **benchmarks/** 目录包含 [k6 压测脚本](./benchmarks/k6/README.md)。
@@ -28,7 +28,7 @@
 
 ### agr CLI
 
-`ags` 参考 Skill 示例使用 `agr` CLI：
+部分基于 CLI 的示例以及 [`tencentags` Agent Skill](https://github.com/TencentCloudAgentRuntime/ags-cli/tree/main/skills/tencentags) 使用 `agr` CLI：
 
 ```bash
 # 一键安装（macOS / Linux）
@@ -112,21 +112,20 @@ make example-run EXAMPLE=mini-rl
 - [`dsh-awv-pelican`](https://github.com/TencentCloudAgentRuntime/agc-cookbook/blob/main/examples/dsh-awv-pelican/README_zh.md)演示多个 DeepSeek Harness Agent 共享一个 AWV 工作区。
 - [Agent 集群 Pod 启动性能测试](https://github.com/TencentCloudAgentRuntime/agc-cookbook/blob/main/benchmarks/agent-cluster/performance-test-sop.md)提供 Cube Pod 启动耗时与成功率测试。
 
-## Skills 概览
+## Agent Skill
 
-**`ags`** 是 AGS 的参考 Agent Skill 示例，展示基于 `agr` 的 CLI-first AGS 工作流。
+持续维护的 AGS Agent Skill（**`tencentags`**）已迁移至 [`TencentCloudAgentRuntime/ags-cli`](https://github.com/TencentCloudAgentRuntime/ags-cli/tree/main/skills/tencentags)。本仓库原有的 [`skills/ags/SKILL.md`](./skills/ags/SKILL.md) 仅保留为迁移跳转说明。
 
-| Skill | 路径 | 覆盖范围 |
-|---|---|---|
-| `ags` | [`skills/ags/SKILL.md`](./skills/ags/SKILL.md) | CLI-first AGS 工作流：工具、实例、代码/Shell 执行、文件传输、浏览器/移动端、存储挂载、API Key、调试实例、工具复制、原始 API 透传 |
-
-通过 `skills` CLI 从 GitHub 添加：
+通过 `skills` CLI 安装与更新：
 
 ```bash
-npx skills add TencentCloudAgentRuntime/ags-cookbook --skill ags
+npx skills add TencentCloudAgentRuntime/ags-cli
+npx skills update tencentags
 ```
 
-索引与渐进式披露结构见 [`skills/README.md`](./skills/README.md)。
+如需直接阅读完整的 AGS 官方 Markdown 文档（无需腾讯云凭证，开发者与 Coding Agent 均可直读），请访问官方文档镜像索引：<https://dl.tencentags.com/agr-docs/zh/llms.txt>。
+
+迁移说明见 [`skills/README.md`](./skills/README.md)。
 
 ## 重要 DX 说明
 

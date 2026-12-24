@@ -4,7 +4,7 @@ Examples, tutorials, and utilities for building on Tencent Cloud Agent Sandbox /
 
 ## What this repo contains
 
-- **Skills**: reference Agent Skill example for AGS; see [`skills/README.md`](./skills/README.md)
+- **Skills**: legacy redirect for the AGS Agent Skill (now maintained as [`tencentags`](https://github.com/TencentCloudAgentRuntime/ags-cli/tree/main/skills/tencentags) in [`TencentCloudAgentRuntime/ags-cli`](https://github.com/TencentCloudAgentRuntime/ags-cli)); see [`skills/README.md`](./skills/README.md)
 - **Tutorials**: SDK and notebook-based onboarding
 - **Examples**: runnable browser, code, mobile, Go, and OSWorld demos
 - **Benchmarks**: [k6 stress scripts](./benchmarks/k6/README.md)
@@ -28,7 +28,7 @@ Examples, tutorials, and utilities for building on Tencent Cloud Agent Sandbox /
 
 ### agr CLI
 
-The `ags` reference Skill example uses the `agr` CLI:
+Several CLI-based examples and the [`tencentags` Agent Skill](https://github.com/TencentCloudAgentRuntime/ags-cli/tree/main/skills/tencentags) use the `agr` CLI:
 
 ```bash
 # One-line install (macOS / Linux)
@@ -119,21 +119,20 @@ See [examples/README.md](./examples/README.md) for per-example details and a sta
 - [`dsh-awv-pelican`](https://github.com/TencentCloudAgentRuntime/agc-cookbook/tree/main/examples/dsh-awv-pelican) runs multiple DeepSeek Harness Agents in one AWV workspace.
 - [Agent Cluster Pod startup benchmark](https://github.com/TencentCloudAgentRuntime/agc-cookbook/tree/main/benchmarks/agent-cluster) measures Cube Pod startup latency and success rates.
 
-## Skills overview
+## Agent Skill
 
-The **`ags`** skill is a reference Agent Skill example for AGS. It demonstrates CLI-first AGS workflows with `agr`.
+The maintained AGS Agent Skill (**`tencentags`**) has moved to [`TencentCloudAgentRuntime/ags-cli`](https://github.com/TencentCloudAgentRuntime/ags-cli/tree/main/skills/tencentags). The legacy [`skills/ags/SKILL.md`](./skills/ags/SKILL.md) path in this repository is kept only as a migration redirect.
 
-| Skill | Path | What it covers |
-|---|---|---|
-| `ags` | [`skills/ags/SKILL.md`](./skills/ags/SKILL.md) | CLI-first AGS workflows with `agr`: tools, instances, code/shell execution, files, browser/mobile, storage mounts, API keys, debug instances, tool fork, and raw API fallback. |
-
-Add from GitHub with the `skills` CLI:
+Install and update with the `skills` CLI:
 
 ```bash
-npx skills add TencentCloudAgentRuntime/ags-cookbook --skill ags
+npx skills add TencentCloudAgentRuntime/ags-cli
+npx skills update tencentags
 ```
 
-See [`skills/README.md`](./skills/README.md) for the skill index and the progressive disclosure structure.
+For full official AGS Markdown documentation readable directly by developers and Coding Agents without Tencent Cloud credentials, see the documentation mirror index: <https://dl.tencentags.com/agr-docs/zh/llms.txt>.
+
+See [`skills/README.md`](./skills/README.md) for migration details.
 
 ## Important DX notes
 
