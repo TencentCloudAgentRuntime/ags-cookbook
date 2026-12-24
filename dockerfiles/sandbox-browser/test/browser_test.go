@@ -1,6 +1,7 @@
 package test_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -55,7 +56,7 @@ func healthCheckAll(t *testing.T) {
 // getCDPWebSocketURL gets the CDP browser WebSocket URL through nginx. / 通过 nginx 代理获取 CDP browser WebSocket URL。
 func getCDPWebSocketURL(t *testing.T) string {
 	t.Helper()
-	resp, err := http.Get(cdpBase + "/json/version")
+	resp, err := (&http.Client{Timeout: 5 * time.Second}).Get(cdpBase + "/json/version")
 	if err != nil {
 		t.Fatalf("GET /cdp/json/version: %v", err)
 	}
@@ -124,7 +125,7 @@ func TestNginx_CORS_Headers(t *testing.T) {
 func TestChromium_CDP_Version(t *testing.T) {
 	healthCheckAll(t)
 
-	resp, err := http.Get(cdpBase + "/json/version")
+	resp, err := (&http.Client{Timeout: 5 * time.Second}).Get(cdpBase + "/json/version")
 	if err != nil {
 		t.Fatalf("GET /cdp/json/version: %v", err)
 	}
@@ -168,24 +169,34 @@ func TestChromium_CDP_List(t *testing.T) {
 
 // ---------- Rod CDP automation through nginx / 通过 nginx 代理的 Rod CDP 自动化 ----------
 
+func connectBrowser(t *testing.T) *rod.Browser {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	t.Cleanup(cancel)
+	return rod.New().Context(ctx).ControlURL(getCDPWebSocketURL(t)).WithPanic(func(v interface{}) {
+		t.Fatalf("Rod operation failed: %v", v)
+	}).MustConnect()
+}
+
 func TestRod_Navigate(t *testing.T) {
 	healthCheckAll(t)
 
-	wsURL := getCDPWebSocketURL(t)
-	browser := rod.New().ControlURL(wsURL).MustConnect()
+	browser := connectBrowser(t)
 
 	page := browser.MustPage("about:blank")
 	defer page.MustClose()
 
+	page.MustNavigate("data:text/html,<title>Sandbox navigation</title>").MustWaitLoad()
 	title := page.MustEval("() => document.title").String()
-	t.Logf("page title: %q", title)
+	if title != "Sandbox navigation" {
+		t.Fatalf("unexpected page title: %q", title)
+	}
 }
 
 func TestRod_EvaluateJS(t *testing.T) {
 	healthCheckAll(t)
 
-	wsURL := getCDPWebSocketURL(t)
-	browser := rod.New().ControlURL(wsURL).MustConnect()
+	browser := connectBrowser(t)
 
 	page := browser.MustPage("about:blank")
 	defer page.MustClose()
@@ -200,8 +211,7 @@ func TestRod_EvaluateJS(t *testing.T) {
 func TestRod_PageContent(t *testing.T) {
 	healthCheckAll(t)
 
-	wsURL := getCDPWebSocketURL(t)
-	browser := rod.New().ControlURL(wsURL).MustConnect()
+	browser := connectBrowser(t)
 
 	page := browser.MustPage("data:text/html,<h1>Hello</h1>")
 	defer page.MustClose()
@@ -217,8 +227,7 @@ func TestRod_PageContent(t *testing.T) {
 func TestRod_Screenshot(t *testing.T) {
 	healthCheckAll(t)
 
-	wsURL := getCDPWebSocketURL(t)
-	browser := rod.New().ControlURL(wsURL).MustConnect()
+	browser := connectBrowser(t)
 
 	page := browser.MustPage("about:blank")
 	defer page.MustClose()
@@ -260,21 +269,24 @@ func TestNoVNC_HTTPReachableViaNginx(t *testing.T) {
 func TestNoVNC_WebSocket_Upgrade(t *testing.T) {
 	healthCheckAll(t)
 
-	dialer := websocket.DefaultDialer
-	wsURL := "ws://localhost:9000/websockify"
-	conn, resp, err := dialer.Dial(wsURL, http.Header{
-		"Origin": []string{"http://localhost:9000"},
+	dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second, Subprotocols: []string{"binary"}}
+	conn, resp, err := dialer.Dial("ws://localhost:9000/websockify", http.Header{
+		"Origin": []string{nginxBase},
 	})
 	if err != nil {
-		if resp != nil && resp.StatusCode == 101 {
-			t.Logf("WebSocket upgrade succeeded (VNC handshake may still fail)")
-			return
-		}
-		t.Logf("WebSocket dial error (expected for RFB mismatch): %v", err)
-		return
+		t.Fatalf("noVNC WebSocket upgrade: %v", err)
 	}
 	defer conn.Close()
-	t.Log("WebSocket connection to /websockify established")
+	if resp.StatusCode != http.StatusSwitchingProtocols {
+		t.Fatalf("unexpected status: %s", resp.Status)
+	}
+	if err := conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	_, banner, err := conn.ReadMessage()
+	if err != nil || !bytes.HasPrefix(banner, []byte("RFB ")) {
+		t.Fatalf("invalid VNC greeting %q: %v", banner, err)
+	}
 }
 
 // ---------- Envd service / Envd 服务 ----------

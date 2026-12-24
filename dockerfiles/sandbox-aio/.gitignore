@@ -1,21 +1,17 @@
-# 临时沙箱文档（含 access_token 等敏感信息）
-SANDBOX_LINKS.md
-
-# 构建产物
-*.rootfs.ext4
+# Build artifacts
 *.tar.gz
 *.tar.xz
 
-# 本地开发文件
+# Local development
 .env
 .env.*
 *.local
 
-# 日志
+# Logs
 *.log
 logs/
 
-# 编辑器 / IDE
+# Editor / IDE
 .idea/
 .vscode/
 *.swp
@@ -29,6 +25,6 @@ __MACOSX/
 # Docker
 .docker/
 
-# Go 测试二进制
+# Go test binaries
 *.test
 /test/vendor/

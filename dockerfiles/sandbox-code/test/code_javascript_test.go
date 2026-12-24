@@ -2,7 +2,6 @@ package test_test
 
 import (
 	"context"
-	"strings"
 	"testing"
 
 	toolcode "github.com/TencentCloudAgentRuntime/ags-go-sdk/tool/code"
@@ -26,19 +25,7 @@ func TestRunCode_JavaScript_Basic(t *testing.T) {
 	if err != nil {
 		t.Fatalf("JavaScript RunCode error: %v", err)
 	}
-	if exec.Error != nil {
-		t.Fatalf("JavaScript execution error: %+v", exec.Error)
-	}
-	found := false
-	for _, line := range exec.Logs.Stdout {
-		if strings.Contains(line, "Sum") && strings.Contains(line, "30") {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Logf("warning: expected stdout to contain 'Sum: 30', got: %v", exec.Logs.Stdout)
-	}
+	requireOutput(t, exec, "Sum: 30")
 }
 
 // TestRunCode_JavaScript_Array 测试 JavaScript 数组操作
@@ -61,19 +48,7 @@ console.log('Total:', sum);`
 	if err != nil {
 		t.Fatalf("JavaScript array test error: %v", err)
 	}
-	if exec.Error != nil {
-		t.Fatalf("JavaScript execution error: %+v", exec.Error)
-	}
-	found := false
-	for _, line := range exec.Logs.Stdout {
-		if strings.Contains(line, "Total") && strings.Contains(line, "15") {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Logf("warning: expected stdout to contain 'Total: 15', got: %v", exec.Logs.Stdout)
-	}
+	requireOutput(t, exec, "Total: 15")
 }
 
 // TestRunCode_JavaScript_Object 测试 JavaScript 对象操作
@@ -95,19 +70,7 @@ console.log(person.name + ' is ' + person.age + ' years old');`
 	if err != nil {
 		t.Fatalf("JavaScript object test error: %v", err)
 	}
-	if exec.Error != nil {
-		t.Fatalf("JavaScript execution error: %+v", exec.Error)
-	}
-	found := false
-	for _, line := range exec.Logs.Stdout {
-		if strings.Contains(line, "Bob is 25 years old") {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Logf("warning: expected stdout to contain 'Bob is 25 years old', got: %v", exec.Logs.Stdout)
-	}
+	requireOutput(t, exec, "Bob is 25 years old")
 }
 
 // TestRunCode_JavaScript_Function 测试 JavaScript 函数定义和调用
@@ -132,19 +95,7 @@ console.log('Result:', multiplyResult);`
 	if err != nil {
 		t.Fatalf("JavaScript function test error: %v", err)
 	}
-	if exec.Error != nil {
-		t.Fatalf("JavaScript execution error: %+v", exec.Error)
-	}
-	found := false
-	for _, line := range exec.Logs.Stdout {
-		if strings.Contains(line, "Result") && strings.Contains(line, "42") {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Logf("warning: expected stdout to contain 'Result: 42', got: %v", exec.Logs.Stdout)
-	}
+	requireOutput(t, exec, "Result: 42")
 }
 
 // TestRunCode_JavaScript_ArrowFunction 测试 JavaScript 箭头函数
@@ -167,19 +118,7 @@ console.log('Square of 8 is', squareResult);`
 	if err != nil {
 		t.Fatalf("JavaScript arrow function test error: %v", err)
 	}
-	if exec.Error != nil {
-		t.Fatalf("JavaScript execution error: %+v", exec.Error)
-	}
-	found := false
-	for _, line := range exec.Logs.Stdout {
-		if strings.Contains(line, "Square of 8 is") && strings.Contains(line, "64") {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Logf("warning: expected stdout to contain 'Square of 8 is 64', got: %v", exec.Logs.Stdout)
-	}
+	requireOutput(t, exec, "Square of 8 is 64")
 }
 
 // TestRunCode_JavaScript_Context 测试 JavaScript 在上下文中执行
@@ -212,20 +151,7 @@ func TestRunCode_JavaScript_Context(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Second execution error: %v", err)
 	}
-	if exec2.Error != nil {
-		t.Fatalf("Second execution runtime error: %+v", exec2.Error)
-	}
-
-	found := false
-	for _, line := range exec2.Logs.Stdout {
-		if strings.Contains(line, "Counter") && strings.Contains(line, "10") {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Logf("warning: expected stdout to contain 'Counter: 10', got: %v", exec2.Logs.Stdout)
-	}
+	requireOutput(t, exec2, "Counter: 10")
 }
 
 // TestRunCode_JavaScript_TemplateLiteral 测试 JavaScript 模板字符串
@@ -246,17 +172,5 @@ func TestRunCode_JavaScript_TemplateLiteral(t *testing.T) {
 	if err != nil {
 		t.Fatalf("JavaScript template literal test error: %v", err)
 	}
-	if exec.Error != nil {
-		t.Fatalf("JavaScript execution error: %+v", exec.Error)
-	}
-	found := false
-	for _, line := range exec.Logs.Stdout {
-		if strings.Contains(line, "Language: JavaScript") && strings.Contains(line, "Version: ES6") {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Logf("warning: expected stdout to contain template literal output, got: %v", exec.Logs.Stdout)
-	}
+	requireOutput(t, exec, "Language: JavaScript, Version: ES6")
 }

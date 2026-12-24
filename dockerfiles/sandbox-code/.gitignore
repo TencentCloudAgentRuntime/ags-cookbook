@@ -1,3 +1,4 @@
-coscli.log
+# Local build and test artifacts
+*.log
+*.test
 *.ext4
-coscli_output

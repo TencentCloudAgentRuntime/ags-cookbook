@@ -1,4 +1,5 @@
-FROM python:3.12
+# Adapted from E2B Code Interpreter (Apache-2.0) for AGS dependencies and service startup.
+FROM python:3.12-trixie
 
 USER root
 WORKDIR /root
@@ -9,11 +10,10 @@ ENV PIP_DEFAULT_TIMEOUT=100 \
     JUPYTER_CONFIG_PATH=/root/.jupyter \
     IPYTHON_CONFIG_PATH=/root/.ipython \
     SERVER_PATH=/root/.server \
-    JAVA_VERSION=11 \
-    JAVA_HOME=/usr/lib/jvm/jdk-${JAVA_VERSION} \
+    JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 \
     IJAVA_VERSION=1.3.0 \
     DENO_INSTALL=/opt/deno \
-    DENO_VERSION=v2.4.0 \
+    DENO_VERSION=v2.9.10 \
     R_VERSION=4.5.*
 
 RUN apt-get update && \
@@ -49,17 +49,18 @@ RUN R -e "install.packages('IRkernel', repos='https://cloud.r-project.org')" && 
     R -e "IRkernel::installspec(user = FALSE, name = 'r', displayname = 'R')"
 
 ENV NODE_PATH=/usr/lib/node_modules
-RUN npm install -g --unsafe-perm git+https://github.com/e2b-dev/ijavascript.git
+ARG IJAVASCRIPT_COMMIT=79cb7d56dcfe0df9ff55eff0ca4dc920a6dcc361
+RUN npm install -g --unsafe-perm "git+https://github.com/e2b-dev/ijavascript.git#${IJAVASCRIPT_COMMIT}"
 RUN ijsinstall --install=global
 RUN chmod -R 777 /usr/lib/node_modules && \
     chmod 777 /usr/bin
 
 RUN curl -fsSL https://deno.land/install.sh | sh -s ${DENO_VERSION} && \
-    PATH=$DENO_INSTALL/bin:$PATH && \
+    ln -s "$DENO_INSTALL/bin/deno" /usr/bin/deno && \
     deno jupyter --unstable --install
 COPY template/deno.json .local/share/jupyter/kernels/deno/kernel.json
 
-RUN pip install bash_kernel
+RUN pip install bash_kernel==0.10.0
 RUN python -m bash_kernel.install
 
 RUN apt-get update &&\
@@ -97,5 +98,7 @@ RUN chmod +x /etc/s6-overlay/s6-rc.d/*/run
 ARG USER=user
 RUN useradd --shell /bin/bash --create-home $USER && \
     echo "${USER} ALL=(ALL) NOPASSWD:ALL" >> /etc/sudoers
+
+EXPOSE 49983 49999
 
 ENTRYPOINT ["/init"]

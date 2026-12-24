@@ -1,9 +1,13 @@
 package test_test
 
 import (
+	"bytes"
 	"io"
 	"net/http"
 	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
 )
 
 func TestAIO_GatewayHealth(t *testing.T) {
@@ -71,5 +75,34 @@ func TestAIO_TTYDReachable(t *testing.T) {
 	body, _ := io.ReadAll(resp.Body)
 	if len(body) == 0 {
 		t.Fatal("ttyd returned empty body")
+	}
+}
+
+func TestAIO_VSCodeProxy(t *testing.T) {
+	healthCheckAll(t)
+	resp, err := (&http.Client{Timeout: 10 * time.Second}).Get(nginxBase + "/vscode/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK || !bytes.Contains(body, []byte("vscode-workbench-web-configuration")) {
+		t.Fatalf("expected VS Code workbench, got %s (%d bytes)", resp.Status, len(body))
+	}
+}
+
+func TestAIO_TTYDWebSocket(t *testing.T) {
+	healthCheckAll(t)
+	dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second, Subprotocols: []string{"tty"}}
+	conn, resp, err := dialer.Dial("ws://localhost:9000/ttyd/ws", http.Header{"Origin": []string{nginxBase}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if resp.StatusCode != http.StatusSwitchingProtocols || conn.Subprotocol() != "tty" {
+		t.Fatalf("unexpected ttyd handshake: %s, protocol %q", resp.Status, conn.Subprotocol())
 	}
 }

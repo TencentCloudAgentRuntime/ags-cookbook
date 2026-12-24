@@ -1,3 +1,4 @@
-# rootfs build artifacts
-*.rootfs.ext4
+# Local build and test artifacts
+*.log
+*.test
 *.rootfs.tar

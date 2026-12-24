@@ -84,8 +84,8 @@ echo "Sum: $sum, Diff: $diff, Product: $prod"`
 	found := false
 	for _, line := range exec.Logs.Stdout {
 		if strings.Contains(line, "Sum: 20") &&
-		   strings.Contains(line, "Diff: 10") &&
-		   strings.Contains(line, "Product: 75") {
+			strings.Contains(line, "Diff: 10") &&
+			strings.Contains(line, "Product: 75") {
 			found = true
 			break
 		}

@@ -26,6 +26,7 @@ function getToken() {
   return openDB().then(function (db) {
     return new Promise(function (resolve, reject) {
       var tx = db.transaction(STORE_NAME, 'readonly');
+      tx.oncomplete = tx.onabort = function () { db.close(); };
       var req = tx.objectStore(STORE_NAME).get(TOKEN_KEY);
       req.onsuccess = function (e) { resolve(e.target.result || null); };
       req.onerror = function (e) { reject(e.target.error); };
@@ -77,7 +78,7 @@ self.addEventListener('fetch', function (e) {
       var fetchReq = new Request(req.url, {
         method: req.method,
         headers: headers,
-        mode: isNavigate ? 'same-origin' : req.mode,
+        mode: (isNavigate || req.mode === 'no-cors') ? 'same-origin' : req.mode,
         credentials: req.credentials,
         cache: req.cache,
         redirect: req.redirect,
@@ -91,7 +92,7 @@ self.addEventListener('fetch', function (e) {
         return resp.text().then(function (html) {
           var patch = makeWsPatchScript(token);
           var injected = html.indexOf('</head>') >= 0
-            ? html.replace('</head>', patch + '</head>')
+            ? html.replace('</head>', () => patch + '</head>')
             : patch + html;
 
           var newHeaders = new Headers(resp.headers);

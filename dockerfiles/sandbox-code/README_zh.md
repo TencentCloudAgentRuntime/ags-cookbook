@@ -27,7 +27,7 @@ Go 集成测试需要 Go 1.24 或更高版本。
 
 默认 tag 从 [`version`](./version) 读取：
 
-```bash
+```text
 ccr.ccs.tencentyun.com/ags-image/sandbox-code:<version>
 ```
 
@@ -46,6 +46,8 @@ docker push ccr.ccs.tencentyun.com/your-namespace/sandbox-code:dev
 ```bash
 make run
 ```
+
+`make run` 在前台运行。请在另一个终端执行 `curl` 和 `make stop`。如果构建时指定了 `DOCKER_REGISTRY` 或 `VERSION`，运行 `make run` 和 `make test` 时请使用相同的值。
 
 本地容器只会把服务绑定到 `127.0.0.1`：
 
@@ -114,7 +116,7 @@ cat > /tmp/ags-sandbox-code-config.json <<EOF
 }
 EOF
 
-tool_id=$(agr tool create \
+tool_id=$(agr tool create --wait \
   --tool-name "${TOOL_NAME}" \
   --tool-type custom \
   --role-arn "${AGS_ROLE_ARN}" \
@@ -135,6 +137,6 @@ agr instance code run "${instance_id}" \
 清理测试资源：
 
 ```bash
-agr instance delete "${instance_id}" --ignore-not-found
-agr tool delete "${tool_id}"
+agr instance delete "${instance_id}" --yes --wait --ignore-not-found
+agr tool delete "${tool_id}" --yes --wait
 ```

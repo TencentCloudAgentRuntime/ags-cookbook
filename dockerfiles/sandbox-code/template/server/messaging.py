@@ -1,6 +1,8 @@
+# Modified for Tencent Cloud AGS: set the working directory for JS, TS and Bash.
 import datetime
 import json
 import logging
+import shlex
 import uuid
 import asyncio
 
@@ -265,9 +267,9 @@ class ContextWebSocket:
             request = self._get_execute_request(
                 message_id, f"Deno.chdir('{path}')", True
             )
-        elif language == "js":
+        elif language in ("javascript", "typescript"):
             request = self._get_execute_request(
-                message_id, f"process.chdir('{path}')", True
+                message_id, f"process.chdir({json.dumps(path)})", True
             )
         elif language == "r":
             request = self._get_execute_request(message_id, f"setwd('{path}')", True)
@@ -276,6 +278,8 @@ class ContextWebSocket:
             request = self._get_execute_request(
                 message_id, f'System.setProperty("user.dir", "{path}");', True
             )
+        elif language == "bash":
+            request = self._get_execute_request(message_id, f"cd -- {shlex.quote(path)}", True)
         else:
             return
 

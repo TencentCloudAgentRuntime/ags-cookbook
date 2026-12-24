@@ -9,8 +9,8 @@ while true; do
         echo "Jupyter health check passed, status code: $status_code / Jupyter 健康检查通过，状态码: $status_code" >> /tmp/uvicorn.log 2>&1
         break
     fi
-    echo "Jupyter health check failed, status code: $status_code, retrying in 5 seconds / Jupyter 健康检查失败，状态码: $status_code，等待5秒后重试..." >> /tmp/uvicorn.log 2>&1
-    sleep 5
+    echo "Jupyter health check failed, status code: $status_code, retrying in 0.5 seconds / Jupyter 健康检查失败，状态码: $status_code，等待0.5秒后重试..." >> /tmp/uvicorn.log 2>&1
+    sleep 0.5
 done
 
 exec /root/.server/.venv/bin/uvicorn main:app \

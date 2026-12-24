@@ -27,7 +27,7 @@ The Go integration tests require Go 1.24 or newer.
 
 The default tag is read from [`version`](./version):
 
-```bash
+```text
 ccr.ccs.tencentyun.com/ags-image/sandbox-code:<version>
 ```
 
@@ -46,6 +46,8 @@ This image currently supports `linux/amd64` only.
 ```bash
 make run
 ```
+
+`make run` runs in the foreground. Use a second terminal for `curl` and `make stop`. If you set `DOCKER_REGISTRY` or `VERSION` at build time, pass the same values to `make run` and `make test`.
 
 The local container binds services to `127.0.0.1` only:
 
@@ -114,7 +116,7 @@ cat > /tmp/ags-sandbox-code-config.json <<EOF
 }
 EOF
 
-tool_id=$(agr tool create \
+tool_id=$(agr tool create --wait \
   --tool-name "${TOOL_NAME}" \
   --tool-type custom \
   --role-arn "${AGS_ROLE_ARN}" \
@@ -135,6 +137,6 @@ agr instance code run "${instance_id}" \
 Clean up test resources:
 
 ```bash
-agr instance delete "${instance_id}" --ignore-not-found
-agr tool delete "${tool_id}"
+agr instance delete "${instance_id}" --yes --wait --ignore-not-found
+agr tool delete "${tool_id}" --yes --wait
 ```

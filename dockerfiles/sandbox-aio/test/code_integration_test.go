@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	toolcode "github.com/TencentCloudAgentRuntime/ags-go-sdk/tool/code"
 )
@@ -15,12 +16,7 @@ func TestRunCode_Integration_Hello(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RunCode error: %v", err)
 	}
-	if len(exec.Logs.Stdout) == 0 && len(exec.Results) == 0 && exec.Error == nil {
-		t.Fatalf("unexpected empty execution: %+v", exec)
-	}
-	if len(exec.Logs.Stdout) > 0 && exec.Logs.Stdout[0] == "" {
-		t.Fatalf("empty stdout[0], logs=%+v", exec.Logs)
-	}
+	requireOutput(t, exec, "hello")
 }
 
 func TestRunCode_Integration_WithLanguage(t *testing.T) {
@@ -31,14 +27,7 @@ func TestRunCode_Integration_WithLanguage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RunCode with language error: %v", err)
 	}
-	// 至少产生输出或结果
-	if len(exec.Logs.Stdout) == 0 && len(exec.Results) == 0 && exec.Error == nil {
-		t.Fatalf("unexpected empty execution: %+v", exec)
-	}
-	// 若有 stdout，应包含 "3"
-	if len(exec.Logs.Stdout) > 0 && !strings.Contains(exec.Logs.Stdout[0], "3") {
-		t.Logf("stdout does not contain expected '3': %v", exec.Logs.Stdout)
-	}
+	requireOutput(t, exec, "3")
 }
 
 func TestRunCode_Integration_LanguageAndContextConflict(t *testing.T) {
@@ -65,7 +54,7 @@ func TestCreateCodeContext_Integration_WithOptions(t *testing.T) {
 	sb := newSandbox(t)
 
 	req := &toolcode.CreateCodeContextConfig{
-		Cwd:      "/home/user/project",
+		Cwd:      "/tmp",
 		Language: "python",
 	}
 	ctxObj, err := sb.Code.CreateCodeContext(context.TODO(), req)
@@ -75,9 +64,8 @@ func TestCreateCodeContext_Integration_WithOptions(t *testing.T) {
 	if ctxObj == nil || ctxObj.Id == "" {
 		t.Fatalf("invalid context returned: %+v", ctxObj)
 	}
-	// 服务端可能覆盖字段，这里只做宽松断言：至少 language 非空
-	if ctxObj.Language == "" {
-		t.Log("warning: Language empty in returned context")
+	if ctxObj.Language != req.Language {
+		t.Fatalf("unexpected language: %q", ctxObj.Language)
 	}
 }
 
@@ -101,9 +89,7 @@ func TestRunCode_Integration_WithContextIdFlow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RunCode with contextId error: %v", err)
 	}
-	if exec.Error != nil {
-		t.Fatalf("unexpected execution error: %+v", exec.Error)
-	}
+	requireOutput(t, exec, "ctx-ok")
 	// 若服务端返回执行计数，验证其为正
 	if exec.ExecutionCount != nil && *exec.ExecutionCount < 0 {
 		t.Fatalf("invalid execution count: %v", *exec.ExecutionCount)
@@ -124,17 +110,7 @@ func TestRunCode_Integration_WithEnvVars(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RunCode with env vars error: %v", err)
 	}
-	// 预期 stdout 中包含 BAR
-	found := false
-	for _, line := range exec.Logs.Stdout {
-		if strings.Contains(line, "BAR") {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Fatalf("expected stdout to contain 'BAR', got: %v", exec.Logs.Stdout)
-	}
+	requireOutput(t, exec, "BAR")
 }
 
 func TestRunCode_Integration_RuntimeError(t *testing.T) {
@@ -149,5 +125,44 @@ func TestRunCode_Integration_RuntimeError(t *testing.T) {
 	// 允许两种通路：服务以 error 事件体现，或在 stderr 中体现
 	if exec.Error == nil && len(exec.Logs.Stderr) == 0 {
 		t.Fatalf("expected runtime error present (error or stderr), got: %+v", exec)
+	}
+}
+
+func requireOutput(t *testing.T, exec *toolcode.Execution, want string) {
+	t.Helper()
+	if exec == nil || exec.Error != nil {
+		t.Fatalf("execution failed: %+v", exec)
+	}
+	output := strings.Join(exec.Logs.Stdout, "")
+	for _, result := range exec.Results {
+		if result.Text != nil {
+			output += "\n" + *result.Text
+		}
+	}
+	if !strings.Contains(output, want) {
+		t.Fatalf("expected %q in output, got %q", want, output)
+	}
+}
+
+func TestCreateCodeContext_WorkingDirectory(t *testing.T) {
+	sb := newSandbox(t)
+	for _, tc := range []struct{ language, code string }{
+		{"javascript", "console.log(process.cwd())"},
+		{"typescript", "console.log(process.cwd())"},
+		{"bash", "pwd"},
+	} {
+		t.Run(tc.language, func(t *testing.T) {
+			ctx := ctxWithTimeout(t, 60*time.Second)
+			req := &toolcode.CreateCodeContextConfig{Language: tc.language, Cwd: "/tmp"}
+			obj, err := sb.Code.CreateCodeContext(ctx, req)
+			if err != nil || obj == nil || obj.Id == "" {
+				t.Fatalf("CreateCodeContext: %+v, %v", obj, err)
+			}
+			exec, err := sb.Code.RunCode(ctx, tc.code, &toolcode.RunCodeConfig{ContextId: obj.Id}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			requireOutput(t, exec, req.Cwd)
+		})
 	}
 }

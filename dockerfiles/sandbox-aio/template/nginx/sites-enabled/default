@@ -19,7 +19,7 @@ server {
 
 	# Health checks. / 健康检查。
 	location /ping {
-		add_header Content-Type application/json;
+		default_type application/json;
 		return 200 '{"status": "ok", "message": "pong"}';
 	}
 
@@ -33,7 +33,6 @@ server {
 	location = / {
 		root /etc/nginx/static;
 		try_files /index.html =404;
-		add_header Content-Type "text/html; charset=utf-8";
 		add_header Cache-Control "no-cache";
 	}
 
@@ -61,9 +60,9 @@ server {
 		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 		proxy_set_header X-Forwarded-Proto $scheme;
 		# Inject the WebSocket patch script into HTML responses. / 将 WS patch 脚本注入所有 HTML 响应。
+		proxy_set_header Accept-Encoding "";
 		sub_filter '</head>' '<script src="/sandbox-inject.js?access_token=$arg_access_token"></script></head>';
 		sub_filter_once on;
-		sub_filter_types text/html;
 	}
 
 	location /cdp/ {
@@ -94,6 +93,7 @@ server {
 			set $websocket_protocol wss;
 		}
 
+		proxy_set_header Accept-Encoding "";
 		sub_filter 'ws://localhost:9222' '$websocket_protocol://$websocket_host/cdp';
 		sub_filter_once off;
 		sub_filter_types application/json;
@@ -102,14 +102,12 @@ server {
 	# Injected script for synchronous WS patching and SW registration. / 注入脚本：同步 WS patch + SW 注册。
 	location = /sandbox-inject.js {
 		root /etc/nginx/static;
-		add_header Content-Type "application/javascript";
 		add_header Cache-Control "no-cache, no-store, must-revalidate";
 	}
 
 	# Service Worker script, served from the root path. / Service Worker 脚本，必须从根路径可访问。
 	location = /vscode-sw.js {
 		root /etc/nginx/static;
-		add_header Content-Type "application/javascript";
 		add_header Service-Worker-Allowed "/";
 		add_header Cache-Control "no-cache, no-store, must-revalidate";
 	}
@@ -117,7 +115,6 @@ server {
 	# Service Worker bootstrap page. / Service Worker 引导页。
 	location = /vscode-sw-boot.html {
 		root /etc/nginx/static;
-		add_header Content-Type "text/html; charset=utf-8";
 		add_header Cache-Control "no-cache, no-store, must-revalidate";
 	}
 
@@ -127,7 +124,6 @@ server {
 	# Our inner SW shares the IndexedDB token and adds X-Access-Token. / 我们的 inner SW 共享 IndexedDB token，并添加 X-Access-Token。
 	location = /vscode/_static/out/browser/serviceWorker.js {
 		alias /etc/nginx/static/vscode-inner-sw.js;
-		add_header Content-Type "application/javascript";
 		add_header Service-Worker-Allowed "/vscode/";
 		add_header Cache-Control "no-cache, no-store, must-revalidate";
 	}
@@ -159,9 +155,9 @@ server {
 		proxy_hide_header X-Content-Security-Policy;
 		proxy_hide_header X-WebKit-CSP;
 		# Inject the WS patch script into HTML responses; sub_filter needs proxy_buffering on. / 注入 WS patch 脚本到 HTML 响应，sub_filter 需要 proxy_buffering on。
+		proxy_set_header Accept-Encoding "";
 		sub_filter '</head>' '<script src="/sandbox-inject.js?access_token=$arg_access_token"></script></head>';
 		sub_filter_once on;
-		sub_filter_types text/html;
 	}
 
 	# WebShell (ttyd). / WebShell (ttyd)。
@@ -176,8 +172,8 @@ server {
 		proxy_set_header X-Forwarded-Proto $scheme;
 		proxy_read_timeout 360s;
 		# Inject the WS patch script into HTML responses; sub_filter needs proxy_buffering on. / 注入 WS patch 脚本到 HTML 响应，sub_filter 需要 proxy_buffering on。
+		proxy_set_header Accept-Encoding "";
 		sub_filter '</head>' '<script src="/sandbox-inject.js?access_token=$arg_access_token"></script></head>';
 		sub_filter_once on;
-		sub_filter_types text/html;
 	}
 }

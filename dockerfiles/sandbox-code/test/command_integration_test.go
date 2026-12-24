@@ -12,7 +12,8 @@ import (
 
 func ctxWithTimeout(t *testing.T, d time.Duration) context.Context {
 	t.Helper()
-	ctx, _ := context.WithTimeout(context.Background(), d)
+	ctx, cancel := context.WithTimeout(context.Background(), d)
+	t.Cleanup(cancel)
 	return ctx
 }
 
@@ -34,7 +35,7 @@ func TestCommand_Run_Hello(t *testing.T) {
 		t.Fatalf("expected stdout, got empty")
 	}
 	if !strings.Contains(string(res.Stdout), "hello") {
-		t.Logf("stdout does not contain 'hello': %q", string(res.Stdout))
+		t.Fatalf("stdout does not contain 'hello': %q", string(res.Stdout))
 	}
 }
 
@@ -63,10 +64,10 @@ func TestCommand_Start_Wait_WithEnvAndCwd(t *testing.T) {
 		t.Fatalf("unexpected exit code: %d", pr.ExitCode)
 	}
 	if !strings.Contains(string(stdoutBuffer.Bytes()), "BAR") {
-		t.Logf("stdout does not contain 'hello': %q", string(stdoutBuffer.Bytes()))
+		t.Fatalf("stdout does not contain 'BAR': %q", string(stdoutBuffer.Bytes()))
 	}
 	if !strings.Contains(string(stdoutBuffer.Bytes()), "/home") {
-		t.Logf("stdout does not contain 'hello': %q", string(stdoutBuffer.Bytes()))
+		t.Fatalf("stdout does not contain '/home': %q", string(stdoutBuffer.Bytes()))
 	}
 }
 
@@ -145,23 +146,34 @@ func TestCommand_Kill_LongRunning(t *testing.T) {
 
 func TestCommand_SendSignal_SIGTERM(t *testing.T) {
 	sb := newSandbox(t)
-	t.Logf("sandbox")
-	return
 	ctx := ctxWithTimeout(t, 40*time.Second)
 	// 启动一个可捕获 SIGTERM 的脚本：收到 TERM 时输出并退出 0
 	// 使用 /bin/sh 运行；在 sandbox 的 Linux 环境中可用
 	var out strings.Builder
-	h, err := sb.Commands.Start(ctx, `sh -c 'trap "echo TERM; exit 0" TERM; while true; do sleep 1; done'`, &command.ProcessConfig{
+	ready := make(chan struct{}, 1)
+	h, err := sb.Commands.Start(ctx, `exec sh -c 'trap "echo TERM; exit 0" TERM; echo READY; while true; do sleep 1; done'`, &command.ProcessConfig{
 		User: "user",
 	}, &command.OnOutputConfig{
-		OnStdout: func(b []byte) { out.Write(b) },
+		OnStdout: func(b []byte) {
+			out.Write(b)
+			if strings.Contains(out.String(), "READY") {
+				select {
+				case ready <- struct{}{}:
+				default:
+				}
+			}
+		},
 		OnStderr: func([]byte) {},
 	})
 	if err != nil {
 		t.Fatalf("Start error: %v", err)
 	}
 
-	// 发送 SIGTERM（15）；若服务端将枚举映射为标准 POSIX 号，此处应使进程优雅退出
+	select {
+	case <-ready:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
 	if err := h.SendSignal(ctx, h.Pid, 15 /* SIGTERM */); err != nil {
 		t.Fatalf("SendSignal error: %v", err)
 	}
@@ -175,7 +187,7 @@ func TestCommand_SendSignal_SIGTERM(t *testing.T) {
 		t.Fatalf("unexpected exit code after SIGTERM: %d", pr.ExitCode)
 	}
 	if !strings.Contains(out.String(), "TERM") {
-		t.Logf("stdout does not contain 'TERM': %q", out.String())
+		t.Fatalf("stdout does not contain 'TERM': %q", out.String())
 	}
 }
 

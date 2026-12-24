@@ -1,3 +1,5 @@
+# Modified for Tencent Cloud AGS: start the default kernels concurrently.
+import asyncio
 import logging
 import sys
 import httpx
@@ -34,15 +36,12 @@ async def lifespan(app: FastAPI):
     client = httpx.AsyncClient()
 
     try:
-        python_context = await create_context(
-            client, websockets, "python", "/home/user"
+        python_context, javascript_context = await asyncio.gather(
+            create_context(client, websockets, "python", "/home/user"),
+            create_context(client, websockets, "javascript", "/home/user"),
         )
         default_websockets["python"] = python_context.id
         websockets["default"] = websockets[python_context.id]
-
-        javascript_context = await create_context(
-            client, websockets, "javascript", "/home/user"
-        )
         default_websockets["javascript"] = javascript_context.id
 
         logger.info("Connected to default runtime")

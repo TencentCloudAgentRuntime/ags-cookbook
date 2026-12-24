@@ -26,7 +26,7 @@ make test
 
 默认 tag 从 [`version`](./version) 读取：
 
-```bash
+```text
 ccr.ccs.tencentyun.com/ags-image/sandbox-browser:<version>
 ```
 
@@ -45,6 +45,8 @@ docker push ccr.ccs.tencentyun.com/your-namespace/sandbox-browser:dev
 ```bash
 make run
 ```
+
+`make run` 在前台运行。请在另一个终端执行 `curl` 和 `make stop`。如果构建时指定了 `DOCKER_REGISTRY` 或 `VERSION`，运行 `make run` 和 `make test` 时请使用相同的值。
 
 本地容器只会把服务绑定到 `127.0.0.1`：
 
@@ -72,7 +74,7 @@ make stop
 make test
 ```
 
-测试目标会启动容器、等待 `/ping` 和 `envd` 健康检查通过、运行 [`test/`](./test/) 下的 Go 集成测试，并在结束后停止容器。
+测试需要 Go 1.23 或更高版本。测试目标会启动容器、等待 `/ping`、CDP 和 `envd` 健康检查通过、运行 [`test/`](./test/) 下的 Go 集成测试，并在结束后停止容器。
 
 ## AGS Tool 端口配置
 
@@ -122,7 +124,7 @@ cat > /tmp/ags-sandbox-browser-config.json <<EOF
 }
 EOF
 
-tool_id=$(agr tool create \
+tool_id=$(agr tool create --wait \
   --tool-name "${TOOL_NAME}" \
   --tool-type custom \
   --role-arn "${AGS_ROLE_ARN}" \
@@ -142,6 +144,6 @@ agr instance browser vnc "${instance_id}" -o json
 清理测试资源：
 
 ```bash
-agr instance delete "${instance_id}" --ignore-not-found
-agr tool delete "${tool_id}"
+agr instance delete "${instance_id}" --yes --wait --ignore-not-found
+agr tool delete "${tool_id}" --yes --wait
 ```

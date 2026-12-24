@@ -17,7 +17,7 @@ server{
 	}
 
 	location /ping {
-		add_header Content-Type application/json;
+		default_type application/json;
 		return 200 '{"status": "ok", "message": "pong"}';
 	}
 
@@ -78,6 +78,7 @@ server{
 		}
 
 		# Rewrite the WebSocket URL. / 重写 WebSocket URL。
+		proxy_set_header Accept-Encoding "";
 		sub_filter 'ws://localhost:9222' '$websocket_protocol://$websocket_host/cdp';
 		sub_filter_once off;
 		sub_filter_types application/json;

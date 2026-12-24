@@ -164,34 +164,43 @@
     // ── SW 注册 ───────────────────────────────────────────────
     var swReady = Promise.resolve();
     if (token && 'serviceWorker' in navigator) {
-      swReady = navigator.serviceWorker.register('/vscode-sw.js', { scope: '/' })
-        .then(function (reg) {
-          return new Promise(function (resolve) {
-            if (reg.active && !reg.installing && !reg.waiting) { resolve(reg.active); return; }
-            var sw = reg.installing || reg.waiting;
-            if (!sw) { resolve(null); return; }
-            sw.addEventListener('statechange', function handler() {
-              if (sw.state === 'activated') {
-                sw.removeEventListener('statechange', handler);
-                resolve(sw);
-              }
-            });
-          });
-        })
-        .then(function (activeSW) {
-          if (activeSW) {
-            var ch = new MessageChannel();
-            activeSW.postMessage({ type: 'SET_TOKEN', token: token }, [ch.port2]);
-          }
-          return new Promise(function (resolve) {
-            if (navigator.serviceWorker.controller) { resolve(); return; }
-            navigator.serviceWorker.addEventListener('controllerchange', function handler() {
-              navigator.serviceWorker.removeEventListener('controllerchange', handler);
-              resolve();
-            });
-          });
-        })
-        .catch(function () {});
+      swReady = new Promise(function (resolve) {
+        var service = navigator.serviceWorker;
+        var worker, channel, finished = false;
+        var timer = setTimeout(finish, 3000);
+
+        // Keep loading the page if registration, activation or token storage fails.
+        function finish() {
+          finished = true;
+          clearTimeout(timer);
+          service.removeEventListener('controllerchange', sendToken);
+          if (worker) worker.removeEventListener('statechange', checkState);
+          if (channel) channel.port1.close();
+          resolve();
+        }
+
+        function sendToken() {
+          if (finished || channel || !service.controller) return;
+          channel = new MessageChannel();
+          channel.port1.onmessage = finish;
+          channel.port1.onmessageerror = finish;
+          service.controller.postMessage({ type: 'SET_TOKEN', token: token }, [channel.port2]);
+        }
+
+        function checkState() {
+          if (worker.state === 'redundant') return finish();
+          if (worker.state === 'activated') sendToken();
+        }
+
+        service.register('/vscode-sw.js', { scope: '/' }).then(function (reg) {
+          if (finished) return;
+          worker = reg.installing || reg.waiting || reg.active;
+          if (!worker) return finish();
+          service.addEventListener('controllerchange', sendToken);
+          worker.addEventListener('statechange', checkState);
+          checkState();
+        }).catch(finish);
+      });
     }
 
     // ── 加载某个 frame ─────────────────────────────────────────
@@ -225,7 +234,7 @@
       if (newLoading && !loaded[name]) newLoading.classList.remove('hidden');
 
       // 按需懒加载
-      loadFrame(name);
+      swReady.then(function () { loadFrame(name); });
     }
 
     // ── 按钮事件 ──────────────────────────────────────────────

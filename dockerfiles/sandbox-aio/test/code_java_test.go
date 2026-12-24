@@ -2,7 +2,6 @@ package test_test
 
 import (
 	"context"
-	"strings"
 	"testing"
 
 	toolcode "github.com/TencentCloudAgentRuntime/ags-go-sdk/tool/code"
@@ -18,19 +17,7 @@ func TestRunCode_Java_Basic(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Java RunCode error: %v", err)
 	}
-	if exec.Error != nil {
-		t.Fatalf("Java execution error: %+v", exec.Error)
-	}
-	found := false
-	for _, line := range exec.Logs.Stdout {
-		if strings.Contains(line, "Sum: 30") {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Logf("warning: expected stdout to contain 'Sum: 30', got: %v", exec.Logs.Stdout)
-	}
+	requireOutput(t, exec, "Sum: 30")
 }
 
 // TestRunCode_Java_Array 测试 Java 数组操作
@@ -48,19 +35,7 @@ System.out.println("Total: " + sum);`
 	if err != nil {
 		t.Fatalf("Java array test error: %v", err)
 	}
-	if exec.Error != nil {
-		t.Fatalf("Java execution error: %+v", exec.Error)
-	}
-	found := false
-	for _, line := range exec.Logs.Stdout {
-		if strings.Contains(line, "Total: 15") {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Logf("warning: expected stdout to contain 'Total: 15', got: %v", exec.Logs.Stdout)
-	}
+	requireOutput(t, exec, "Total: 15")
 }
 
 // TestRunCode_Java_String 测试 Java 字符串操作
@@ -76,19 +51,7 @@ System.out.println(message);`
 	if err != nil {
 		t.Fatalf("Java string test error: %v", err)
 	}
-	if exec.Error != nil {
-		t.Fatalf("Java execution error: %+v", exec.Error)
-	}
-	found := false
-	for _, line := range exec.Logs.Stdout {
-		if strings.Contains(line, "Using Java version 17") {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Logf("warning: expected stdout to contain version info, got: %v", exec.Logs.Stdout)
-	}
+	requireOutput(t, exec, "Using Java version 17")
 }
 
 // TestRunCode_Java_Method 测试 Java 方法定义和调用
@@ -105,19 +68,7 @@ System.out.println("Result: " + productResult);`
 	if err != nil {
 		t.Fatalf("Java method test error: %v", err)
 	}
-	if exec.Error != nil {
-		t.Fatalf("Java execution error: %+v", exec.Error)
-	}
-	found := false
-	for _, line := range exec.Logs.Stdout {
-		if strings.Contains(line, "Result: 42") {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Logf("warning: expected stdout to contain 'Result: 42', got: %v", exec.Logs.Stdout)
-	}
+	requireOutput(t, exec, "Result: 42")
 }
 
 // TestRunCode_Java_Loop 测试 Java 循环
@@ -134,19 +85,7 @@ System.out.println("Total: " + total);`
 	if err != nil {
 		t.Fatalf("Java loop test error: %v", err)
 	}
-	if exec.Error != nil {
-		t.Fatalf("Java execution error: %+v", exec.Error)
-	}
-	found := false
-	for _, line := range exec.Logs.Stdout {
-		if strings.Contains(line, "Total: 55") {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Logf("warning: expected stdout to contain 'Total: 55', got: %v", exec.Logs.Stdout)
-	}
+	requireOutput(t, exec, "Total: 55")
 }
 
 // TestRunCode_Java_Context 测试 Java 在上下文中执行
@@ -179,20 +118,7 @@ func TestRunCode_Java_Context(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Second execution error: %v", err)
 	}
-	if exec2.Error != nil {
-		t.Fatalf("Second execution runtime error: %+v", exec2.Error)
-	}
-
-	found := false
-	for _, line := range exec2.Logs.Stdout {
-		if strings.Contains(line, "Number: 99") {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Logf("warning: expected stdout to contain 'Number: 99', got: %v", exec2.Logs.Stdout)
-	}
+	requireOutput(t, exec2, "Number: 99")
 }
 
 // TestRunCode_Java_Conditional 测试 Java 条件语句
@@ -210,17 +136,5 @@ if (age >= 18) {
 	if err != nil {
 		t.Fatalf("Java conditional test error: %v", err)
 	}
-	if exec.Error != nil {
-		t.Fatalf("Java execution error: %+v", exec.Error)
-	}
-	found := false
-	for _, line := range exec.Logs.Stdout {
-		if strings.Contains(line, "Adult") {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Logf("warning: expected stdout to contain 'Adult', got: %v", exec.Logs.Stdout)
-	}
+	requireOutput(t, exec, "Adult")
 }

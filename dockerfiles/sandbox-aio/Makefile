@@ -1,4 +1,4 @@
-VERSION := $(shell cat version)
+VERSION ?= $(shell cat version)
 DOCKER_REGISTRY ?= ccr.ccs.tencentyun.com/ags-image
 CONTAINER_ENGINE ?= $(shell command -v podman >/dev/null 2>&1 && echo "podman" || echo "docker")
 IMAGE := $(DOCKER_REGISTRY)/sandbox-aio:$(VERSION)
@@ -14,6 +14,7 @@ help:
 	@echo "  make stop         Stop the local test container"
 	@echo ""
 	@echo "Variables:"
+	@echo "  VERSION=$(VERSION)"
 	@echo "  DOCKER_REGISTRY=$(DOCKER_REGISTRY)"
 	@echo "  CONTAINER_ENGINE=$(CONTAINER_ENGINE)"
 
@@ -22,7 +23,8 @@ build:
 
 push: build
 	@echo "Getting image hash from $(IMAGE)..."
-	@IMAGE_HASH=$$($(CONTAINER_ENGINE) inspect --format='{{.Id}}' "$(IMAGE)" | cut -d: -f2 | cut -c1-12); \
+	@set -e; \
+	IMAGE_HASH=$$($(CONTAINER_ENGINE) inspect --format='{{.Id}}' "$(IMAGE)" | cut -d: -f2 | cut -c1-12); \
 	IMAGE_HASH_TAG="$(DOCKER_REGISTRY)/sandbox-aio:$$IMAGE_HASH"; \
 	IMAGE_LATEST_TAG="$(DOCKER_REGISTRY)/sandbox-aio:latest"; \
 	echo "Tagging and pushing: version=$(VERSION), hash=$$IMAGE_HASH, latest"; \
@@ -55,6 +57,8 @@ test:
 		--privileged \
 		"$(IMAGE)"
 	@trap '$(CONTAINER_ENGINE) stop sandbox-aio >/dev/null 2>&1 || true' EXIT; \
+	trap 'exit 130' INT; \
+	trap 'exit 143' TERM; \
 	for url in http://127.0.0.1:9000/ping http://127.0.0.1:9000/health http://127.0.0.1:49983/health http://127.0.0.1:49999/health; do \
 		echo "Waiting for $$url ..."; \
 		ok=0; \

@@ -11,7 +11,6 @@ import (
 	filesystem "github.com/TencentCloudAgentRuntime/ags-go-sdk/tool/filesystem"
 )
 
-
 func TestFilesystem_GetInfo_Root(t *testing.T) {
 	sb := newSandbox(t)
 
@@ -58,7 +57,7 @@ func TestFilesystem_MakeDir_List_Remove(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Logf("created dir not listed in depth=1; entries=%d", len(entries))
+		t.Fatalf("created dir not listed in depth=1; entries=%d", len(entries))
 	}
 
 	// 清理

@@ -74,3 +74,26 @@ jobs:
           make typecheck
           make test
           make test-mysql
+
+  sandbox-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache-dependency-path: dockerfiles/sandbox-*/test/go.sum
+      - name: Check sandbox integration tests
+        run: |
+          for dir in dockerfiles/sandbox-*/test; do
+            (
+              cd "$dir"
+              go vet ./...
+              go test -c -o /dev/null ./...
+              unformatted=$(gofmt -l .)
+              if [ -n "$unformatted" ]; then
+                echo "$unformatted"
+                exit 1
+              fi
+            )
+          done
