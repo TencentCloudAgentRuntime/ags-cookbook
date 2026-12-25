@@ -28,7 +28,7 @@
 
 ### agr CLI
 
-部分基于 CLI 的示例以及 [`tencentags` Agent Skill](https://github.com/TencentCloudAgentRuntime/ags-cli/tree/main/skills/tencentags) 使用 `agr` CLI：
+部分基于 CLI 的示例以及 [`tencent-ags` Agent Skill](https://github.com/TencentCloudAgentRuntime/ags-cli/tree/main/skills/tencent-ags) 使用 `agr` CLI：
 
 ```bash
 # 一键安装（macOS / Linux）
@@ -114,13 +114,13 @@ make example-run EXAMPLE=mini-rl
 
 ## Agent Skill
 
-官方维护的 AGS Agent Skill（**`tencentags`**）位于 [`TencentCloudAgentRuntime/ags-cli`](https://github.com/TencentCloudAgentRuntime/ags-cli/tree/main/skills/tencentags)。
+官方维护的 AGS Agent Skill（**`tencent-ags`**）位于 [`TencentCloudAgentRuntime/ags-cli`](https://github.com/TencentCloudAgentRuntime/ags-cli/tree/main/skills/tencent-ags)。
 
 通过 `skills` CLI 全局安装或更新（如需安装到当前项目，去掉 `-g` 即可）：
 
 ```bash
-npx skills add TencentCloudAgentRuntime/ags-cli -g --skill tencentags
-npx skills update tencentags -g
+npx skills add TencentCloudAgentRuntime/ags-cli -g --skill tencent-ags
+npx skills update tencent-ags -g
 ```
 
 如果此前曾从本仓库安装过旧版 `ags` Skill，请按对应作用域移除（全局：`npx skills remove -g ags`；项目级：`npx skills remove ags`）。
