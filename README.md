@@ -28,7 +28,7 @@ Examples, tutorials, and utilities for building on Tencent Cloud Agent Sandbox /
 
 ### agr CLI
 
-Several CLI-based examples and the [`tencentags` Agent Skill](https://github.com/TencentCloudAgentRuntime/ags-cli/tree/main/skills/tencentags) use the `agr` CLI:
+Several CLI-based examples and the [`tencent-ags` Agent Skill](https://github.com/TencentCloudAgentRuntime/ags-cli/tree/main/skills/tencent-ags) use the `agr` CLI:
 
 ```bash
 # One-line install (macOS / Linux)
@@ -121,13 +121,13 @@ See [examples/README.md](./examples/README.md) for per-example details and a sta
 
 ## Agent Skill
 
-The official AGS Agent Skill (**`tencentags`**) is maintained in [`TencentCloudAgentRuntime/ags-cli`](https://github.com/TencentCloudAgentRuntime/ags-cli/tree/main/skills/tencentags).
+The official AGS Agent Skill (**`tencent-ags`**) is maintained in [`TencentCloudAgentRuntime/ags-cli`](https://github.com/TencentCloudAgentRuntime/ags-cli/tree/main/skills/tencent-ags).
 
 Install or update globally with the `skills` CLI (omit `-g` to install to the current project instead):
 
 ```bash
-npx skills add TencentCloudAgentRuntime/ags-cli -g --skill tencentags
-npx skills update tencentags -g
+npx skills add TencentCloudAgentRuntime/ags-cli -g --skill tencent-ags
+npx skills update tencent-ags -g
 ```
 
 If you previously installed the legacy `ags` skill from this repository, remove it from the matching scope (`npx skills remove -g ags` for global, or `npx skills remove ags` for project).
