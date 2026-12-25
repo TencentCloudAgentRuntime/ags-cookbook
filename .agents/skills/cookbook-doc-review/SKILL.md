@@ -39,7 +39,7 @@ decisions.
 This applies to CLI and SDK walkthroughs, Sandbox workflows, storage and
 networking guides, browser and mobile examples, custom-image instructions,
 Deployment tutorials, API references, and user-facing files under
-`dockerfiles/` or `skills/`.
+`dockerfiles/`.
 
 Explicit contributor and agent-governance files such as `CONTRIBUTING.md`,
 `AGENTS.md`, and `docs/agents/` are outside this skill.

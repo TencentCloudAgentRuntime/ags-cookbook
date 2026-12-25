@@ -4,7 +4,6 @@ Examples, tutorials, and utilities for building on Tencent Cloud Agent Sandbox /
 
 ## What this repo contains
 
-- **Skills**: reference Agent Skill example for AGS; see [`skills/README.md`](./skills/README.md)
 - **Tutorials**: SDK and notebook-based onboarding
 - **Examples**: runnable browser, code, mobile, Go, and OSWorld demos
 - **Dockerfiles**: custom Tool images and preset sandbox image references; see [`dockerfiles/README.md`](./dockerfiles/README.md)
@@ -29,7 +28,7 @@ Examples, tutorials, and utilities for building on Tencent Cloud Agent Sandbox /
 
 ### agr CLI
 
-The `ags` reference Skill example uses the `agr` CLI:
+Several CLI-based examples and the [`tencentags` Agent Skill](https://github.com/TencentCloudAgentRuntime/ags-cli/tree/main/skills/tencentags) use the `agr` CLI:
 
 ```bash
 # One-line install (macOS / Linux)
@@ -120,21 +119,20 @@ See [examples/README.md](./examples/README.md) for per-example details and a sta
 - [`dsh-awv-pelican`](https://github.com/TencentCloudAgentRuntime/agc-cookbook/tree/main/examples/dsh-awv-pelican) runs multiple DeepSeek Harness Agents in one AWV workspace.
 - [Agent Cluster Pod startup benchmark](https://github.com/TencentCloudAgentRuntime/agc-cookbook/tree/main/benchmarks/agent-cluster) measures Cube Pod startup latency and success rates.
 
-## Skills overview
+## Agent Skill
 
-The **`ags`** skill is a reference Agent Skill example for AGS. It demonstrates CLI-first AGS workflows with `agr`.
+The official AGS Agent Skill (**`tencentags`**) is maintained in [`TencentCloudAgentRuntime/ags-cli`](https://github.com/TencentCloudAgentRuntime/ags-cli/tree/main/skills/tencentags).
 
-| Skill | Path | What it covers |
-|---|---|---|
-| `ags` | [`skills/ags/SKILL.md`](./skills/ags/SKILL.md) | CLI-first AGS workflows with `agr`: tools, instances, code/shell execution, files, browser/mobile, storage mounts, API keys, debug instances, tool fork, and raw API fallback. |
-
-Add from GitHub with the `skills` CLI:
+Install or update globally with the `skills` CLI (omit `-g` to install to the current project instead):
 
 ```bash
-npx skills add TencentCloudAgentRuntime/ags-cookbook --skill ags
+npx skills add TencentCloudAgentRuntime/ags-cli -g --skill tencentags
+npx skills update tencentags -g
 ```
 
-See [`skills/README.md`](./skills/README.md) for the skill index and the progressive disclosure structure.
+If you previously installed the legacy `ags` skill from this repository, remove it from the matching scope (`npx skills remove -g ags` for global, or `npx skills remove ags` for project).
+
+For official AGS Markdown documentation (Chinese) readable directly by developers and Coding Agents without Tencent Cloud credentials, see the documentation mirror index: <https://dl.tencentags.com/agr-docs/zh/llms.txt>.
 
 ## Important DX notes
 
