@@ -4,7 +4,6 @@
 
 ## 仓库内容
 
-- **skills/**：AGS Agent Skill 的迁移跳转说明（持续维护的 [`tencentags`](https://github.com/TencentCloudAgentRuntime/ags-cli/tree/main/skills/tencentags) Skill 位于 [`TencentCloudAgentRuntime/ags-cli`](https://github.com/TencentCloudAgentRuntime/ags-cli)）；详见 [`skills/README.md`](./skills/README.md)
 - **tutorials/**：SDK / Notebook 教程
 - **examples/**：可运行的浏览器、代码、移动端、Go、OSWorld 示例
 - **benchmarks/** 目录包含 [k6 压测脚本](./benchmarks/k6/README.md)。
@@ -114,18 +113,18 @@ make example-run EXAMPLE=mini-rl
 
 ## Agent Skill
 
-持续维护的 AGS Agent Skill（**`tencentags`**）已迁移至 [`TencentCloudAgentRuntime/ags-cli`](https://github.com/TencentCloudAgentRuntime/ags-cli/tree/main/skills/tencentags)。本仓库原有的 [`skills/ags/SKILL.md`](./skills/ags/SKILL.md) 仅保留为迁移跳转说明。
+官方维护的 AGS Agent Skill（**`tencentags`**）位于 [`TencentCloudAgentRuntime/ags-cli`](https://github.com/TencentCloudAgentRuntime/ags-cli/tree/main/skills/tencentags)。
 
-通过 `skills` CLI 安装与更新：
+通过 `skills` CLI 全局安装或更新（如需安装到当前项目，去掉 `-g` 即可）：
 
 ```bash
-npx skills add TencentCloudAgentRuntime/ags-cli
-npx skills update tencentags
+npx skills add TencentCloudAgentRuntime/ags-cli -g --skill tencentags
+npx skills update tencentags -g
 ```
 
-如需直接阅读完整的 AGS 官方 Markdown 文档（无需腾讯云凭证，开发者与 Coding Agent 均可直读），请访问官方文档镜像索引：<https://dl.tencentags.com/agr-docs/zh/llms.txt>。
+如果此前曾从本仓库安装过旧版 `ags` Skill，请按对应作用域移除（全局：`npx skills remove -g ags`；项目级：`npx skills remove ags`）。
 
-迁移说明见 [`skills/README.md`](./skills/README.md)。
+如需直接阅读完整的 AGS 官方中文 Markdown 文档（无需腾讯云凭证，开发者与 Coding Agent 均可直读），请访问官方文档镜像索引：<https://dl.tencentags.com/agr-docs/zh/llms.txt>。
 
 ## 重要 DX 说明
 

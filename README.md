@@ -4,7 +4,6 @@ Examples, tutorials, and utilities for building on Tencent Cloud Agent Sandbox /
 
 ## What this repo contains
 
-- **Skills**: legacy redirect for the AGS Agent Skill (now maintained as [`tencentags`](https://github.com/TencentCloudAgentRuntime/ags-cli/tree/main/skills/tencentags) in [`TencentCloudAgentRuntime/ags-cli`](https://github.com/TencentCloudAgentRuntime/ags-cli)); see [`skills/README.md`](./skills/README.md)
 - **Tutorials**: SDK and notebook-based onboarding
 - **Examples**: runnable browser, code, mobile, Go, and OSWorld demos
 - **Benchmarks**: [k6 stress scripts](./benchmarks/k6/README.md)
@@ -121,18 +120,18 @@ See [examples/README.md](./examples/README.md) for per-example details and a sta
 
 ## Agent Skill
 
-The maintained AGS Agent Skill (**`tencentags`**) has moved to [`TencentCloudAgentRuntime/ags-cli`](https://github.com/TencentCloudAgentRuntime/ags-cli/tree/main/skills/tencentags). The legacy [`skills/ags/SKILL.md`](./skills/ags/SKILL.md) path in this repository is kept only as a migration redirect.
+The official AGS Agent Skill (**`tencentags`**) is maintained in [`TencentCloudAgentRuntime/ags-cli`](https://github.com/TencentCloudAgentRuntime/ags-cli/tree/main/skills/tencentags).
 
-Install and update with the `skills` CLI:
+Install or update globally with the `skills` CLI (omit `-g` to install to the current project instead):
 
 ```bash
-npx skills add TencentCloudAgentRuntime/ags-cli
-npx skills update tencentags
+npx skills add TencentCloudAgentRuntime/ags-cli -g --skill tencentags
+npx skills update tencentags -g
 ```
 
-For full official AGS Markdown documentation readable directly by developers and Coding Agents without Tencent Cloud credentials, see the documentation mirror index: <https://dl.tencentags.com/agr-docs/zh/llms.txt>.
+If you previously installed the legacy `ags` skill from this repository, remove it from the matching scope (`npx skills remove -g ags` for global, or `npx skills remove ags` for project).
 
-See [`skills/README.md`](./skills/README.md) for migration details.
+For official AGS Markdown documentation (Chinese) readable directly by developers and Coding Agents without Tencent Cloud credentials, see the documentation mirror index: <https://dl.tencentags.com/agr-docs/zh/llms.txt>.
 
 ## Important DX notes
 
