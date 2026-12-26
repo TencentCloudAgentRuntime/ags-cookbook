@@ -12,7 +12,8 @@ DSH has changed its conversation persistence interface between releases, and som
 
 | DSH version | Notes | Pre-built image | Guide |
 | --- | --- | --- | --- |
-| **0.2.1-rc.2** (recommended) | Official DSH with no patches; runs locally or in a container, but deploying to AGS needs adaptation first | `ccr.ccs.tencentyun.com/ags.dev/deepseek-harness:v0.2.1-rc.2-session-persistence.2` | [dsh-0.2.1-rc.2](./dsh-0.2.1-rc.2/README.md) |
+| **0.3.0-rc.2** (recommended) | Official DSH with no patches; supports `parentSource` fork persistence and forward-reads 0.2.1-rc.2 V4 sessions | `ccr.ccs.tencentyun.com/ags.dev/deepseek-harness:v0.3.0-rc.2-session-persistence.1` | [dsh-0.3.0-rc.2](./dsh-0.3.0-rc.2/README.md) |
+| 0.2.1-rc.2 | Official DSH with no patches; runs locally or in a container, but deploying to AGS needs adaptation first | `ccr.ccs.tencentyun.com/ags.dev/deepseek-harness:v0.2.1-rc.2-session-persistence.2` | [dsh-0.2.1-rc.2](./dsh-0.2.1-rc.2/README.md) |
 | 0.1.1-rc.2 | Official DSH plus an AGS adaptation patch; deploys to AGS directly | `ccr.ccs.tencentyun.com/ags.dev/deepseek-harness:v0.1.1-rc.2-ags.4-session-persistence.4` | [dsh-0.1.1-rc.2](./dsh-0.1.1-rc.2/README.md) |
 
 0.2.1-rc.2 uses the official DSH with no patches, so its startup behaviour matches the official release and its restrictions (for example, it rejects `--host 0.0.0.0`) remain; it cannot be deployed to AGS directly. To run on AGS, either adapt it yourself as described in [Deploying to AGS](./dsh-0.2.1-rc.2/README.md#deploying-to-ags), or use 0.1.1-rc.2, which includes the adaptation patch.

@@ -12,7 +12,8 @@ DSH 在不同版本之间调整过会话持久化接口，部分版本之间存�
 
 | DSH 版本 | 说明 | 预集成镜像 | 文档 |
 | --- | --- | --- | --- |
-| **0.2.1-rc.2**（推荐） | 基于官方 DSH，未打任何补丁；可在本地或容器中运行，部署到 AGS 需要先做适配 | `ccr.ccs.tencentyun.com/ags.dev/deepseek-harness:v0.2.1-rc.2-session-persistence.2` | [dsh-0.2.1-rc.2](./dsh-0.2.1-rc.2/README_zh.md) |
+| **0.3.0-rc.2**（推荐） | 基于官方 DSH，未打任何补丁；支持 `parentSource` 分叉历史同步落库，并正向兼容恢复 0.2.1-rc.2 写入的 V4 会话 | `ccr.ccs.tencentyun.com/ags.dev/deepseek-harness:v0.3.0-rc.2-session-persistence.1` | [dsh-0.3.0-rc.2](./dsh-0.3.0-rc.2/README_zh.md) |
+| 0.2.1-rc.2 | 基于官方 DSH，未打任何补丁；可在本地或容器中运行，部署到 AGS 需要先做适配 | `ccr.ccs.tencentyun.com/ags.dev/deepseek-harness:v0.2.1-rc.2-session-persistence.2` | [dsh-0.2.1-rc.2](./dsh-0.2.1-rc.2/README_zh.md) |
 | 0.1.1-rc.2 | 基于官方 DSH 并加入 AGS 适配补丁；可直接部署到 AGS | `ccr.ccs.tencentyun.com/ags.dev/deepseek-harness:v0.1.1-rc.2-ags.4-session-persistence.4` | [dsh-0.1.1-rc.2](./dsh-0.1.1-rc.2/README_zh.md) |
 
 0.2.1-rc.2 使用官方 DSH，没有打任何补丁，启动行为与官方发布一致，因此官方限制（例如不接受 `--host 0.0.0.0`）都保留，不能直接部署到 AGS。需要在 AGS 上运行时，可以按其文档中的[部署到 AGS](./dsh-0.2.1-rc.2/README_zh.md#部署到-ags)自行适配，或改用带适配补丁的 0.1.1-rc.2。
