@@ -1,0 +1,17 @@
+schema_version = "1.4"
+
+[task]
+name = "harbor/windows-waa-timeout"
+description = "Check that a Harbor agent timeout cancels a running Windows command and deletes the sandbox."
+version = "1.0.0"
+
+[agent]
+timeout_sec = 8.0
+
+[verifier]
+timeout_sec = 30.0
+
+[environment]
+os = "windows"
+workdir = "C:\\app"
+build_timeout_sec = 600.0

@@ -120,7 +120,8 @@ SDK 凭据保留在宿主进程，不要作为任务环境变量传入沙箱。
 | `TENCENTCLOUD_SECRET_ID`, `TENCENTCLOUD_SECRET_KEY` | 必填云 API 凭据 |
 | `TENCENTCLOUD_SESSION_TOKEN` | 可选临时凭据令牌（也接受 `TENCENTCLOUD_TOKEN`） |
 | `AGS_REGION` | 必填工具地域 |
-| `AGS_TOOL` / `--ek tool=...` | 工具名称或 `sdt-...` ID |
+| `AGS_TOOL` / `--ek tool=...` | Linux 任务使用的工具名称或 `sdt-...` ID |
+| `AGS_WINDOWS_TOOL` / `--ek windows_tool=...` | `[environment].os = "windows"` 任务使用的 WAA（Windows Server 桌面）工具名称或 `sdt-...` ID |
 | `AGS_REGISTRY_REPOSITORY` / `--ek registry_repository=...` | 构建产物仓库，不带标签 |
 | `AGS_ENVD_IMAGE` / `--ek envd_image=...` | 必填 envd 镜像卷，包含标签或 digest |
 | `--ek envd_image_registry_type=...` | 镜像卷仓库类型：`personal`（默认）或 `enterprise` |
@@ -130,6 +131,52 @@ SDK 凭据保留在宿主进程，不要作为任务环境变量传入沙箱。
 | `--ek user=...` | 可选命令用户覆盖（用户名或 `/etc/passwd` 中的数字 UID）；默认继承主镜像 OCI 用户 |
 | `--ek sandbox_timeout_sec=...` | 沙箱存活时间，默认 3600 秒，范围 300–86400 |
 | `--ek request_timeout_sec=...` | API 和 envd 空闲超时，默认 120 秒，最小 2 秒 |
+
+## Windows 任务（WAA 工具）
+
+`[environment].os = "windows"` 的任务运行在 AGS WAA 工具（ToolType 为 `waa`）上：
+Windows Server 2025 桌面，5000 端口提供 WAA 控制服务。不需要 envd 镜像卷、Dockerfile、
+镜像仓库或微软 Benchmark Runner；Provider 绑定已就绪的 WAA 工具，沿用 AGS 原生实例管理、
+访问令牌与异常回收。
+
+```toml
+[environment]
+os = "windows"
+workdir = "C:\\app"          # 可选，默认使用桌面路径
+build_timeout_sec = 600.0
+
+[environment.env]
+TASK_VAR = "value"
+```
+
+```bash
+AGS_WINDOWS_TOOL=<WAA 工具名称或 sdt-... ID> \
+harbor run -p tasks/windows-waa-smoke -a oracle \
+  -e harbor_ags.environment:AGSEnvironment
+```
+
+- 解答与验证脚本使用 Windows 约定（`solution/solve.bat`、`tests/test.bat`）；
+  `workdir` 默认是交互桌面（`C:\Users\<user>\Desktop`）。启动后 `environment/`
+  下的文件会上传到 workdir。
+- 命令以已登录的桌面用户身份运行（`user` 覆盖会被忽略并告警）。runner 安装在
+  `C:\ProgramData\harbor-exec\runner.ps1`，通过
+  `cmd.exe /d /s /c "chcp 65001 >nul & ..."` 执行命令并设置 cwd 与环境变量；
+  输出在命令结束后一次性取回（无实时流式输出）。超时或取消会用 `taskkill /T /F`
+  结束整个进程树，超时返回退出码 124。
+- `chcp 65001` 后 stdout/stderr 按 UTF-8 解码，PowerShell 及原生 UTF-8 程序可正确输出中文；
+  cmd 内建命令（如 `echo 中文`）仍受控制台代码页限制，请用 PowerShell 或文件写非 ASCII 文本。
+- 文件传输：单文件走 WAA 上传/下载接口；目录传输在本地或沙箱内打包 zip，保证含中文和空格的
+  路径不丢失；上传会自动创建缺失的父目录；会逃逸目标目录的压缩包条目会被拒绝。
+- 桌面操作：可用 WAA `/screenshot`（启动时用于就绪检查）或 .NET `CopyFromScreen` 截图；
+  在 PowerShell 脚本中用 `Start-Process`、`AppActivate`、`Set-Clipboard`、`SendKeys`
+  操作记事本等 GUI 程序（由 `.bat` 调用带 UTF-8 BOM 的 `.ps1`，Windows PowerShell 5.1
+  才能正确读取中文）。
+- 以下配置在调用云 API 前即被拒绝：`docker_image`、`environment/Dockerfile`、Compose 文件、
+  宿主挂载、`cpus`/`memory_mb`/`storage_mb` 覆盖和 `ResourceMode.REQUEST`（资源由 WAA 工具
+  固定）、`network_mode = "no-network"` 与 `"allowlist"`（网络由 WAA 工具控制）以及 SSH。
+  `envd_image` 与镜像仓库选项会被忽略并告警，便于共用配置。
+- WAA `/setup/execute` 对同步 PowerShell 命令有 120 秒上限；Provider 只把它用于短小的初始化
+  调用，任务命令一律通过 runner 执行。
 
 ## 支持范围与排障
 

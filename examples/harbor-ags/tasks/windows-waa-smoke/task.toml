@@ -1,0 +1,20 @@
+schema_version = "1.4"
+
+[task]
+name = "harbor/windows-waa-smoke"
+description = "Windows Server 2025 WAA smoke test: PowerShell, Unicode, file transfer, Notepad GUI."
+version = "1.0.0"
+
+[agent]
+timeout_sec = 240.0
+
+[verifier]
+timeout_sec = 180.0
+
+[environment]
+os = "windows"
+workdir = "C:\\app"
+build_timeout_sec = 600.0
+
+[environment.env]
+HARBOR_TASK_ENV = "任务环境变量-值 42"

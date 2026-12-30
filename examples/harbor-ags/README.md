@@ -145,7 +145,8 @@ remain in the host process; do not put them in task environment variables.
 | `TENCENTCLOUD_SECRET_ID`, `TENCENTCLOUD_SECRET_KEY` | Required Cloud API credentials |
 | `TENCENTCLOUD_SESSION_TOKEN` | Optional temporary credential token (`TENCENTCLOUD_TOKEN` also accepted) |
 | `AGS_REGION` | Required tool region |
-| `AGS_TOOL` / `--ek tool=...` | Custom tool name or `sdt-...` ID |
+| `AGS_TOOL` / `--ek tool=...` | Custom tool name or `sdt-...` ID for Linux tasks |
+| `AGS_WINDOWS_TOOL` / `--ek windows_tool=...` | WAA (Windows Server desktop) tool name or `sdt-...` ID for `[environment].os = "windows"` tasks |
 | `AGS_REGISTRY_REPOSITORY` / `--ek registry_repository=...` | Registry repository for builds |
 | `AGS_ENVD_IMAGE` / `--ek envd_image=...` | Required envd Image Volume reference with tag or digest |
 | `--ek envd_image_registry_type=...` | Volume registry: `personal` (default) or `enterprise` |
@@ -155,6 +156,62 @@ remain in the host process; do not put them in task environment variables.
 | `--ek user=...` | Optional command user override (username or numeric UID present in `/etc/passwd`); otherwise inherit the image user |
 | `--ek sandbox_timeout_sec=...` | Instance lifetime, default 3600, range 300–86400 seconds |
 | `--ek request_timeout_sec=...` | API and envd idle timeout, default 120 seconds, minimum 2 seconds |
+
+## Windows tasks (WAA tool)
+
+Tasks with `[environment].os = "windows"` run on an AGS WAA tool (ToolType
+`waa`): a Windows Server 2025 desktop with the WAA control service on port
+5000. No envd Image Volume, Dockerfile, registry, or Microsoft Benchmark Runner
+is involved; the provider binds the existing WAA tool and uses its native
+instance lifecycle, access tokens, and cleanup.
+
+```toml
+[environment]
+os = "windows"
+workdir = "C:\\app"          # optional; defaults to the desktop path
+build_timeout_sec = 600.0
+
+[environment.env]
+TASK_VAR = "value"
+```
+
+```bash
+AGS_WINDOWS_TOOL=<waa tool name or sdt-... ID> \
+harbor run -p tasks/windows-waa-smoke -a oracle \
+  -e harbor_ags.environment:AGSEnvironment
+```
+
+- Solution and verifier scripts use the Windows conventions (`solution/solve.bat`,
+  `tests/test.bat`); `workdir` defaults to the interactive desktop
+  (`C:\Users\<user>\Desktop`). Files under `environment/` are uploaded to the
+  workdir after startup.
+- Commands run as the logged-in desktop user (`user` overrides are ignored with
+  a warning). The runner is installed at `C:\ProgramData\harbor-exec\runner.ps1`
+  and executes each command through `cmd.exe /d /s /c "chcp 65001 >nul & ..."`
+  with the requested cwd and environment variables. Output is collected after
+  completion (no live streaming). Timeouts and cancellation terminate the whole
+  process tree with `taskkill /T /F` and report exit code 124 on timeout.
+- stdout/stderr are decoded as UTF-8 after `chcp 65001`; PowerShell and native
+  UTF-8 programs print Chinese correctly. cmd built-ins such as `echo` still use
+  the console code page, so write non-ASCII text from PowerShell or files.
+- File transfers: single files use the WAA upload/download endpoints; directory
+  transfers zip locally or in the sandbox so Unicode and space containing paths
+  survive. Uploads create missing parent directories. Archives that would
+  escape the target directory are rejected.
+- Desktop automation: take screenshots with the WAA `/screenshot` endpoint
+  (used at startup as a readiness check) or with .NET `CopyFromScreen`; drive
+  Notepad/other GUI apps with `Start-Process`, `AppActivate`, `Set-Clipboard`,
+  and `SendKeys` from a PowerShell script (run the `.ps1` from a `.bat` file
+  with a UTF-8 BOM so Windows PowerShell 5.1 reads Chinese text correctly).
+- Not supported and rejected before any cloud call: `docker_image`,
+  `environment/Dockerfile`, Compose files, host mounts, `cpus`/`memory_mb`/
+  `storage_mb` overrides and `ResourceMode.REQUEST` (the WAA tool owns fixed
+  resources), `network_mode = "no-network"` and `"allowlist"` (the WAA tool
+  controls network access), and SSH. `envd_image` and registry options are
+  ignored with a warning so shared configs keep working.
+- The WAA `/setup/execute` endpoint caps synchronous PowerShell commands at
+  120 seconds; the provider only uses it for short setup calls and runs task
+  commands through the runner instead.
 
 ## Scope and troubleshooting
 

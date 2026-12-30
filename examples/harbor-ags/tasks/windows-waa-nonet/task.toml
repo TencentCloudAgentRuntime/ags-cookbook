@@ -1,0 +1,17 @@
+schema_version = "1.4"
+
+[task]
+name = "harbor/windows-waa-nonet"
+description = "Check that AGS Windows rejects network policies it cannot enforce."
+version = "1.0.0"
+
+[agent]
+timeout_sec = 30.0
+
+[verifier]
+timeout_sec = 30.0
+
+[environment]
+os = "windows"
+workdir = "C:\\app"
+network_mode = "no-network"
