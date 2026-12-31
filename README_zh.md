@@ -5,6 +5,7 @@
 ## 仓库内容
 
 - **tutorials/**：SDK / Notebook 教程
+  - [在非 root 沙箱中设置内核参数](./tutorials/sdk/e2b/non-root-sysctl/README_zh.md)
 - **examples/**：可运行的浏览器、代码、移动端、Go、OSWorld 示例
 - **dockerfiles/**：自定义 Tool 镜像与预置沙箱镜像参考；详见 [`dockerfiles/README_zh.md`](./dockerfiles/README_zh.md)
 - **benchmarks/** 目录包含 [k6 压测脚本](./benchmarks/k6/README.md)。
