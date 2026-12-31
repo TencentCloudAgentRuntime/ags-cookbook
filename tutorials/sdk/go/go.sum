@@ -4,10 +4,10 @@ github.com/TencentCloudAgentRuntime/ags-go-sdk v0.0.10 h1:GEO/FEbffaKyhU8fIuyc2Q
 github.com/TencentCloudAgentRuntime/ags-go-sdk v0.0.10/go.mod h1:Yvra4uHyTG9MBvhykKkdZfEESuCvmpbiNz3gUb931s0=
 github.com/google/go-cmp v0.5.9 h1:O2Tfq5qg4qc4AmwVlvv0oLiVAGB7enBSJ2x2DqQFi38=
 github.com/google/go-cmp v0.5.9/go.mod h1:17dUlkBOakJ0+DkrSSNjCkIjxS6bF9zb3elmeNGIjoY=
-github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/ags v1.3.16 h1:FYmCDFjTq99TWW5mWZQ0qEgSOfyxUpeuza/5DNXgSBM=
-github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/ags v1.3.16/go.mod h1:I/z3lcJpFHSwZiKSl21KewJ22h1aWR3lybMVVek0OwQ=
-github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.16 h1:NJG8cIsHwyCjwjIlm2migDdJpQ0l9it55jMPvxU064c=
-github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.16/go.mod h1:r5r4xbfxSaeR04b166HGsBa/R4U3SueirEUpXGuw+Q0=
+github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/ags v1.3.81 h1:NmTxfonrejLP/C9zD4IRKpRuXsrzbE9gCGLEV7Pl6mk=
+github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/ags v1.3.81/go.mod h1:KynPDQHzQ74vyMfmqE1nkqvg4XsMdncfW3eJQVb1cWw=
+github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.81 h1:OStEffmKajZTNWo8BuTDaA5p1IMtrOlVPjMetWZbMQY=
+github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.81/go.mod h1:r5r4xbfxSaeR04b166HGsBa/R4U3SueirEUpXGuw+Q0=
 golang.org/x/net v0.23.0 h1:7EYJ93RZ9vYSZAIb2x3lnuvqO5zneoD6IvWjuhfxjTs=
 golang.org/x/net v0.23.0/go.mod h1:JKghWKKOSdJwpW2GEx0Ja7fmaKnMsbu+MWVZTokSYmg=
 golang.org/x/text v0.14.0 h1:ScX5w1eTa3QqT8oi6+ziP7dTV1S2+ALU0bI+0zXKWiQ=

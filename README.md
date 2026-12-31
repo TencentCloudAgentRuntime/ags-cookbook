@@ -5,7 +5,7 @@ Examples, tutorials, and utilities for building on Tencent Cloud Agent Sandbox /
 ## What this repo contains
 
 - **Tutorials**: SDK and notebook-based onboarding
-  - [Set kernel limits for a non-root sandbox](./tutorials/sdk/e2b/e2b_sysctl_en.ipynb)
+  - Set kernel limits for a non-root sandbox with [E2B](./tutorials/sdk/e2b/e2b_sysctl_en.ipynb), [Cloud API (Python, Chinese)](./tutorials/yunapi/python/sysctl.ipynb) or [Go](./tutorials/sdk/go/README.md#non-root-sandbox-kernel-settings)
 - **Examples**: runnable browser, code, mobile, Go, and OSWorld demos
 - **Dockerfiles**: custom Tool images and preset sandbox image references; see [`dockerfiles/README.md`](./dockerfiles/README.md)
 - **Benchmarks**: [k6 stress scripts](./benchmarks/k6/README.md)
